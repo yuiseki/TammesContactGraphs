@@ -1,0 +1,185 @@
+{
+  "independent_class_filter": {
+    "8": {
+      "total": 257,
+      "in_class": 151,
+      "plantri_md5_count": 151,
+      "bins": [
+        99,
+        48,
+        4
+      ],
+      "plantri_cpu_s": 0.0
+    },
+    "9": {
+      "total": 2606,
+      "in_class": 1006,
+      "plantri_md5_count": 1006,
+      "bins": [
+        452,
+        490,
+        64
+      ],
+      "plantri_cpu_s": 0.0
+    },
+    "10": {
+      "total": 32300,
+      "in_class": 8150,
+      "plantri_md5_count": 8150,
+      "bins": [
+        2394,
+        4757,
+        999
+      ],
+      "plantri_cpu_s": 0.01
+    },
+    "11": {
+      "total": 440564,
+      "in_class": 68728,
+      "plantri_md5_count": 68728,
+      "bins": [
+        12250,
+        43008,
+        13470
+      ],
+      "plantri_cpu_s": 0.19
+    },
+    "12": {
+      "total": 6384634,
+      "in_class": 606838,
+      "plantri_md5_count": 606838,
+      "bins": [
+        64939,
+        376331,
+        165568
+      ],
+      "plantri_cpu_s": 2.97
+    }
+  },
+  "tfilter_controls": {
+    "N15_n12": {
+      "total": 606838,
+      "rej_nohex": 606756,
+      "killed_a": 77,
+      "survivors": 5,
+      "cases": 82,
+      "plantri_cpu_s": 2.76,
+      "wall_s": 2.86,
+      "us_per_graph": 4.72,
+      "pc_sha256": "bdde51dd428ea36ade941f9b274888805d9807d0cfff7f399180b08a75084350",
+      "upstream_sha256_match": true
+    },
+    "N15_n13": {
+      "total": 5447863,
+      "rej_nohex": 5261890,
+      "killed_a": 185532,
+      "survivors": 441,
+      "cases": 192321,
+      "plantri_cpu_s": 39.94,
+      "wall_s": 41.33,
+      "us_per_graph": 7.59,
+      "pc_sha256": "68e81dd3467c63930561bc9d03c4c53dce5557cf00dcfd9039974c00e457c6c1",
+      "upstream_sha256_match": true
+    },
+    "N16_n12": {
+      "total": 606838,
+      "rej_nohex": 606837,
+      "killed_a": 0,
+      "survivors": 1,
+      "cases": 1,
+      "plantri_cpu_s": 2.54,
+      "wall_s": 2.55,
+      "us_per_graph": 4.2,
+      "pc_sha256": "eaf969dd685d80c19f23000f77cd872be8fa3bb1940e58c92667ac311a9602b4"
+    },
+    "N16_n13": {
+      "total": 5447863,
+      "rej_nohex": 5444685,
+      "killed_a": 3159,
+      "survivors": 19,
+      "cases": 3208,
+      "plantri_cpu_s": 39.97,
+      "wall_s": 41.68,
+      "us_per_graph": 7.65,
+      "pc_sha256": "ce02e193d360593784c9b0891dc9764478724d29f096ffdacdf499d57d5ae05c"
+    },
+    "N16_n14": {
+      "total": 49661857,
+      "rej_nohex": 46850819,
+      "killed_a": 2805823,
+      "survivors": 5215,
+      "cases": 2989027,
+      "bins": [
+        1796744,
+        27101947,
+        20763166
+      ],
+      "plantri_cpu_s": 650.97,
+      "wall_s": 691.69,
+      "us_per_graph": 13.93,
+      "pc_sha256": "72f21d8c48fb483585579de8bdaaa159732adbbc2c393ab15d6ec8c41931b770"
+    }
+  },
+  "independent_survivor_checks": {
+    "N15_n12": {
+      "path": "outputs/raw/N15_n12.pc",
+      "sha256": "bdde51dd428ea36ade941f9b274888805d9807d0cfff7f399180b08a75084350",
+      "total": 5,
+      "in_class": 5,
+      "class_bins_tq_pent_hex": [
+        0,
+        0,
+        5
+      ],
+      "hex_ge_k": 5
+    },
+    "N15_n13": {
+      "path": "outputs/raw/N15_n13.pc",
+      "sha256": "68e81dd3467c63930561bc9d03c4c53dce5557cf00dcfd9039974c00e457c6c1",
+      "total": 441,
+      "in_class": 441,
+      "class_bins_tq_pent_hex": [
+        0,
+        0,
+        441
+      ],
+      "hex_ge_k": 441
+    },
+    "N16_n12": {
+      "path": "outputs/raw/N16_n12.pc",
+      "sha256": "eaf969dd685d80c19f23000f77cd872be8fa3bb1940e58c92667ac311a9602b4",
+      "total": 1,
+      "in_class": 1,
+      "class_bins_tq_pent_hex": [
+        0,
+        0,
+        1
+      ],
+      "hex_ge_k": 1
+    },
+    "N16_n13": {
+      "path": "outputs/raw/N16_n13.pc",
+      "sha256": "ce02e193d360593784c9b0891dc9764478724d29f096ffdacdf499d57d5ae05c",
+      "total": 19,
+      "in_class": 19,
+      "class_bins_tq_pent_hex": [
+        0,
+        0,
+        19
+      ],
+      "hex_ge_k": 19
+    },
+    "N16_n14": {
+      "path": "outputs/raw/N16_n14.pc",
+      "sha256": "72f21d8c48fb483585579de8bdaaa159732adbbc2c393ab15d6ec8c41931b770",
+      "total": 5215,
+      "in_class": 5215,
+      "class_bins_tq_pent_hex": [
+        0,
+        0,
+        5215
+      ],
+      "hex_ge_k": 5215
+    }
+  }
+}

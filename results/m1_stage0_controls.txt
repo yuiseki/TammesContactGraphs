@@ -1,0 +1,7 @@
+M1 Stage 0 Control Runs (2026-12-07)
+Independent C filter vs plantri_md5 -p -f6: exact match for n=8..12 (151, 1006, 8150, 68728, 606838)
+N15 n=12 (k=3): total=606838 surv=5 wall=2.86s sha256=bdde51dd428ea36ade941f9b274888805d9807d0cfff7f399180b08a75084350 (matches mt0-svg)
+N15 n=13 (k=2): total=5447863 surv=441 wall=41.33s sha256=68e81dd3467c63930561bc9d03c4c53dce5557cf00dcfd9039974c00e457c6c1 (matches mt0-svg)
+N16 n=12 (k=4): total=606838 surv=1 wall=2.55s
+N16 n=13 (k=3): total=5447863 surv=19 wall=41.68s
+N16 n=14 (k=2): total=49661857 surv=5215 wall=691.69s (plantri cpu 650.97s)
