@@ -104,7 +104,7 @@ exec systemd-run --user --scope -q \
     TAMMES17_BUDGET_SECONDS="$BUDGET_SECONDS" \
     TAMMES17_REPO_ROOT="$ROOT" \
     PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-/tmp/pycache}" \
-    python3 - "$@" <<'PYEOF'
+    python3 -c '
 import fcntl
 import json
 import os
@@ -380,4 +380,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-PYEOF
+' "$@"
