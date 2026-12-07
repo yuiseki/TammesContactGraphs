@@ -1,4 +1,10 @@
-/* Independent planar_code filter checking class membership from raw `plantri -p`.
+/* Independent planar_code filter checking class membership on raw `plantri -p` streams.
+ *
+ * Important scope distinction:
+ * - This tool is an *independent class and invariant filter* over `plantri -p` output;
+ *   it does NOT generate graphs independently and does NOT verify enumeration completeness
+ *   of `plantri` itself.
+ *
  * Reads `>>planar_code<<` (small n <= 255) on stdin, independently checks:
  *   1. simple undirected consistency and degrees in {3, 4, 5},
  *   2. vertex 3-connectivity (for all pairs u < v, G \ {u, v} is connected),
