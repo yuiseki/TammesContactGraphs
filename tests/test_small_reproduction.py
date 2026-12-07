@@ -114,6 +114,56 @@ class TestSmallComputationReproduction(unittest.TestCase):
             self.assertFalse(tel["oom_detected"])
             self.assertGreaterEqual(tel["new_cumulative_cpu_seconds"], 0.25)
 
+    def test_concurrent_cpu_budget_is_serialized_without_overflow(self):
+        runner = ROOT / "scripts" / "run_in_shared_cgroup.sh"
+        with tempfile.TemporaryDirectory() as td:
+            tel1_path = Path(td) / "t1.json"
+            tel2_path = Path(td) / "t2.json"
+            ledger_path = Path(td) / "conc_ledger.json"
+            ledger_path.write_text(
+                json.dumps({"baseline_cpu_seconds": 0.0, "entries": []}),
+                encoding="utf-8",
+            )
+            procs = []
+            for tel_p in (tel1_path, tel2_path):
+                procs.append(
+                    subprocess.Popen(
+                        [
+                            str(runner),
+                            "--telemetry-out",
+                            str(tel_p),
+                            "--ledger",
+                            str(ledger_path),
+                            "--budget-seconds",
+                            "0.35",
+                            "--",
+                            "python3",
+                            "-c",
+                            "x = 0\nwhile True:\n  x = (x + 1) & 0xFFFF",
+                        ],
+                        cwd=ROOT,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    )
+                )
+            rcs = [p.wait(timeout=30) for p in procs]
+            for p in procs:
+                p.stdout.close()
+                p.stderr.close()
+            self.assertEqual(rcs, [124, 124])
+            tel1 = json.loads(tel1_path.read_text(encoding="utf-8"))
+            tel2 = json.loads(tel2_path.read_text(encoding="utf-8"))
+            self.assertTrue(tel1["budget_exceeded"])
+            self.assertTrue(tel2["budget_exceeded"])
+            # Serialized execution: the second worker observes prior >= 0.35 and exits immediately.
+            priors = sorted([tel1["prior_cumulative_cpu_seconds"], tel2["prior_cumulative_cpu_seconds"]])
+            usages = sorted([tel1["usage_cpu_seconds"], tel2["usage_cpu_seconds"]])
+            self.assertEqual(priors[0], 0.0)
+            self.assertGreaterEqual(priors[1], 0.35)
+            self.assertLess(usages[0], 0.25)
+            self.assertGreaterEqual(usages[1], 0.35)
+
     def test_small_live_filter_vs_plantri_md5_n8_n9(self):
         c_src = ROOT / "scripts" / "independent_class_filter.c"
         c_bin = ROOT / "build" / "independent_class_filter"

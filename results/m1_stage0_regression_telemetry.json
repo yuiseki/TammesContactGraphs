@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-07T13:22:38Z",
+  "timestamp_utc": "2026-12-07T19:25:11Z",
   "slice_name": "app-tammes17research.slice",
   "command": [
     "python3",
@@ -11,23 +11,23 @@
     "-v"
   ],
   "exit_code": 0,
-  "wall_seconds": 4.512995,
-  "usage_cpu_seconds": 3.975681,
-  "usage_cpu_hours": 0.001104356,
-  "slice_usage_cpu_seconds": 620.162227,
-  "slice_usage_cpu_hours": 0.172267285,
-  "prior_cumulative_cpu_seconds": 1397.52284,
-  "new_cumulative_cpu_seconds": 1401.498521,
-  "new_cumulative_cpu_hours": 0.389305145,
+  "wall_seconds": 5.21919,
+  "usage_cpu_seconds": 4.025747,
+  "usage_cpu_hours": 0.001118263,
+  "slice_usage_cpu_seconds": 639.003983,
+  "slice_usage_cpu_hours": 0.177501106,
+  "prior_cumulative_cpu_seconds": 1415.383988,
+  "new_cumulative_cpu_seconds": 1419.409735,
+  "new_cumulative_cpu_hours": 0.394280482,
   "budget_seconds": 35400.0,
   "budget_exceeded": false,
   "oom_detected": false,
   "scope": {
-    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice/run-r61a6b214853942d1a1dc8bd0bd319616.scope",
+    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice/run-r43121afc927a4170bb2e86e92675b956.scope",
     "memory_max_bytes": 8589934592,
     "memory_swap_max": "0",
     "cpu_max": "400000 100000",
-    "memory_peak_bytes": 64598016,
+    "memory_peak_bytes": 86089728,
     "memory_events": {
       "low": 0,
       "high": 0,
@@ -38,12 +38,12 @@
       "sock_throttled": 0
     },
     "cpu_stat": {
-      "usage_usec": 3975681,
-      "user_usec": 3825059,
-      "system_usec": 150621,
+      "usage_usec": 4025747,
+      "user_usec": 3824592,
+      "system_usec": 201154,
       "nice_usec": 0,
       "core_sched.force_idle_usec": 0,
-      "nr_periods": 44,
+      "nr_periods": 48,
       "nr_throttled": 0,
       "throttled_usec": 0,
       "nr_bursts": 0,
@@ -67,14 +67,14 @@
       "sock_throttled": 0
     },
     "cpu_stat": {
-      "usage_usec": 620162227,
-      "user_usec": 465716202,
-      "system_usec": 154446025,
+      "usage_usec": 639003983,
+      "user_usec": 476623209,
+      "system_usec": 162380774,
       "nice_usec": 0,
       "core_sched.force_idle_usec": 0,
-      "nr_periods": 4272,
-      "nr_throttled": 495,
-      "throttled_usec": 281628850,
+      "nr_periods": 4492,
+      "nr_throttled": 501,
+      "throttled_usec": 285364045,
       "nr_bursts": 0,
       "burst_usec": 0
     },
@@ -82,13 +82,13 @@
   },
   "disk_usage": {
     "directories_bytes": {
-      "outputs/raw": 2053249,
+      "outputs/raw": 2075179,
       "build": 16352,
       "results": 9697
     },
-    "tracked_total_bytes": 2079298,
+    "tracked_total_bytes": 2101228,
     "filesystem_total_bytes": 3935732387840,
-    "filesystem_used_bytes": 2897409064960,
-    "filesystem_free_bytes": 838323613696
+    "filesystem_used_bytes": 2945058009088,
+    "filesystem_free_bytes": 790674669568
   }
 }

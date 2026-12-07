@@ -270,68 +270,89 @@ def main() -> int:
     scope_dir, slice_dir = resolve_and_verify_cgroups()
     ledger_path = Path(os.environ["TAMMES17_LEDGER_PATH"])
     budget_seconds = float(os.environ["TAMMES17_BUDGET_SECONDS"])
-    prior_cpu_s = load_prior_cpu_seconds(ledger_path)
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    exec_lock_path = Path(str(ledger_path) + ".exec.lock")
 
-    start_ns = time.monotonic_ns()
-    budget_exceeded = False
-    rc = 0
+    with exec_lock_path.open("a+", encoding="utf-8") as exec_lock_fp:
+        # Hold exclusive lock across budget check, child run, and ledger update so
+        # concurrent workers sharing the same ledger cannot double-spend remaining budget.
+        fcntl.flock(exec_lock_fp.fileno(), fcntl.LOCK_EX)
+        try:
+            prior_cpu_s = load_prior_cpu_seconds(ledger_path)
+            slice_cpu_start_s = (
+                parse_kv(read_text(slice_dir / "cpu.stat")).get("usage_usec", 0) / 1e6
+            )
 
-    if prior_cpu_s >= budget_seconds:
-        budget_exceeded = True
-        rc = 124
-        sys.stderr.write(
-            f"ERROR: cumulative Stage 0 CPU ({prior_cpu_s:.2f}s) already reached budget ({budget_seconds:.2f}s)\n"
-        )
-    else:
-        proc = subprocess.Popen(cmd, start_new_session=True)
-        while True:
-            ret = proc.poll()
-            scope_cpu_s = parse_kv(read_text(scope_dir / "cpu.stat")).get("usage_usec", 0) / 1e6
-            if prior_cpu_s + scope_cpu_s >= budget_seconds:
+            start_ns = time.monotonic_ns()
+            budget_exceeded = False
+            rc = 0
+
+            if prior_cpu_s >= budget_seconds:
                 budget_exceeded = True
-                sys.stderr.write(
-                    f"ERROR: cumulative CPU {prior_cpu_s + scope_cpu_s:.2f}s reached budget "
-                    f"{budget_seconds:.2f}s; terminating process group {proc.pid}\n"
-                )
-                try:
-                    os.killpg(proc.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                deadline = time.monotonic() + 2.0
-                while proc.poll() is None and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                if proc.poll() is None:
-                    try:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    proc.wait()
                 rc = 124
-                break
-            if ret is not None:
-                rc = ret
-                break
-            time.sleep(0.1)
+                sys.stderr.write(
+                    f"ERROR: cumulative Stage 0 CPU ({prior_cpu_s:.2f}s) already reached budget ({budget_seconds:.2f}s)\n"
+                )
+            else:
+                proc = subprocess.Popen(cmd, start_new_session=True)
+                while True:
+                    ret = proc.poll()
+                    scope_cpu_s = (
+                        parse_kv(read_text(scope_dir / "cpu.stat")).get("usage_usec", 0) / 1e6
+                    )
+                    slice_cpu_now_s = (
+                        parse_kv(read_text(slice_dir / "cpu.stat")).get("usage_usec", 0) / 1e6
+                    )
+                    slice_delta_s = max(0.0, slice_cpu_now_s - slice_cpu_start_s)
+                    used_s = max(scope_cpu_s, slice_delta_s)
+                    if prior_cpu_s + used_s >= budget_seconds:
+                        budget_exceeded = True
+                        sys.stderr.write(
+                            f"ERROR: cumulative CPU {prior_cpu_s + used_s:.2f}s (scope={scope_cpu_s:.2f}s, "
+                            f"slice_delta={slice_delta_s:.2f}s) reached budget "
+                            f"{budget_seconds:.2f}s; terminating process group {proc.pid}\n"
+                        )
+                        try:
+                            os.killpg(proc.pid, signal.SIGTERM)
+                        except ProcessLookupError:
+                            pass
+                        deadline = time.monotonic() + 2.0
+                        while proc.poll() is None and time.monotonic() < deadline:
+                            time.sleep(0.05)
+                        if proc.poll() is None:
+                            try:
+                                os.killpg(proc.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                            proc.wait()
+                        rc = 124
+                        break
+                    if ret is not None:
+                        rc = ret
+                        break
+                    time.sleep(0.1)
 
-    end_ns = time.monotonic_ns()
-    scope_stats = read_cgroup_stats(scope_dir)
-    slice_stats = read_cgroup_stats(slice_dir)
-    scope_cpu_s = scope_stats["cpu_stat"].get("usage_usec", 0) / 1e6
-    slice_cpu_s = slice_stats["cpu_stat"].get("usage_usec", 0) / 1e6
-    oom_detected = bool(scope_stats["oom_detected"] or slice_stats["oom_detected"])
-    ts_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            end_ns = time.monotonic_ns()
+            scope_stats = read_cgroup_stats(scope_dir)
+            slice_stats = read_cgroup_stats(slice_dir)
+            scope_cpu_s = scope_stats["cpu_stat"].get("usage_usec", 0) / 1e6
+            slice_cpu_s = slice_stats["cpu_stat"].get("usage_usec", 0) / 1e6
+            oom_detected = bool(scope_stats["oom_detected"] or slice_stats["oom_detected"])
+            ts_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    prior_locked, new_total_s = append_ledger_entry(
-        ledger_path,
-        {
-            "timestamp_utc": ts_utc,
-            "command": cmd,
-            "exit_code": rc,
-            "usage_cpu_seconds": round(scope_cpu_s, 6),
-            "budget_exceeded": budget_exceeded,
-            "oom_detected": oom_detected,
-        },
-    )
+            prior_locked, new_total_s = append_ledger_entry(
+                ledger_path,
+                {
+                    "timestamp_utc": ts_utc,
+                    "command": cmd,
+                    "exit_code": rc,
+                    "usage_cpu_seconds": round(scope_cpu_s, 6),
+                    "budget_exceeded": budget_exceeded,
+                    "oom_detected": oom_detected,
+                },
+            )
+        finally:
+            fcntl.flock(exec_lock_fp.fileno(), fcntl.LOCK_UN)
 
     telemetry_out = os.environ.get("TAMMES17_TELEMETRY_OUT", "")
     if telemetry_out:
