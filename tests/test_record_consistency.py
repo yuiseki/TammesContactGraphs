@@ -82,6 +82,20 @@ class TestM1RecordConsistency(unittest.TestCase):
             content = (ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn("|| true", content, f"found forbidden '|| true' in {rel}")
 
+    def test_danzer17_algebra_sympy_and_fraction_verifier(self):
+        import subprocess
+
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "verify_danzer17_algebra.py")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+        self.assertIn("is_irreducible=True", proc.stdout)
+        self.assertIn("<= -1/16", proc.stdout)
+
     def test_streaming_planar_check_synthetic_fixtures(self):
         # 1) Tetrahedron K4 (n=4, 4 triangles) + Triangular prism (n=6, 2 triangles + 3 quads)
         k4 = [[2, 3, 4], [3, 1, 4], [1, 2, 4], [1, 3, 2]]

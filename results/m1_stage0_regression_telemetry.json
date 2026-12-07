@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-07T12:52:46Z",
+  "timestamp_utc": "2026-12-07T13:22:38Z",
   "slice_name": "app-tammes17research.slice",
   "command": [
     "python3",
@@ -11,23 +11,23 @@
     "-v"
   ],
   "exit_code": 0,
-  "wall_seconds": 5.85126,
-  "usage_cpu_seconds": 5.105177,
-  "usage_cpu_hours": 0.001418105,
-  "slice_usage_cpu_seconds": 12.520351,
-  "slice_usage_cpu_hours": 0.003477875,
-  "prior_cumulative_cpu_seconds": 907.12,
-  "new_cumulative_cpu_seconds": 912.225177,
-  "new_cumulative_cpu_hours": 0.253395883,
+  "wall_seconds": 4.512995,
+  "usage_cpu_seconds": 3.975681,
+  "usage_cpu_hours": 0.001104356,
+  "slice_usage_cpu_seconds": 620.162227,
+  "slice_usage_cpu_hours": 0.172267285,
+  "prior_cumulative_cpu_seconds": 1397.52284,
+  "new_cumulative_cpu_seconds": 1401.498521,
+  "new_cumulative_cpu_hours": 0.389305145,
   "budget_seconds": 35400.0,
   "budget_exceeded": false,
   "oom_detected": false,
   "scope": {
-    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice/run-r85206f387b1344db81266d898fe93ee8.scope",
+    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice/run-r61a6b214853942d1a1dc8bd0bd319616.scope",
     "memory_max_bytes": 8589934592,
     "memory_swap_max": "0",
     "cpu_max": "400000 100000",
-    "memory_peak_bytes": 29925376,
+    "memory_peak_bytes": 64598016,
     "memory_events": {
       "low": 0,
       "high": 0,
@@ -38,12 +38,12 @@
       "sock_throttled": 0
     },
     "cpu_stat": {
-      "usage_usec": 5105177,
-      "user_usec": 4968146,
-      "system_usec": 137031,
+      "usage_usec": 3975681,
+      "user_usec": 3825059,
+      "system_usec": 150621,
       "nice_usec": 0,
       "core_sched.force_idle_usec": 0,
-      "nr_periods": 59,
+      "nr_periods": 44,
       "nr_throttled": 0,
       "throttled_usec": 0,
       "nr_bursts": 0,
@@ -56,25 +56,25 @@
     "memory_max_bytes": 8589934592,
     "memory_swap_max": "0",
     "cpu_max": "400000 100000",
-    "memory_peak_bytes": 32980992,
+    "memory_peak_bytes": 8589934592,
     "memory_events": {
       "low": 0,
       "high": 0,
-      "max": 0,
+      "max": 690,
       "oom": 0,
       "oom_kill": 0,
       "oom_group_kill": 0,
       "sock_throttled": 0
     },
     "cpu_stat": {
-      "usage_usec": 12520351,
-      "user_usec": 12026731,
-      "system_usec": 493619,
+      "usage_usec": 620162227,
+      "user_usec": 465716202,
+      "system_usec": 154446025,
       "nice_usec": 0,
       "core_sched.force_idle_usec": 0,
-      "nr_periods": 135,
-      "nr_throttled": 0,
-      "throttled_usec": 0,
+      "nr_periods": 4272,
+      "nr_throttled": 495,
+      "throttled_usec": 281628850,
       "nr_bursts": 0,
       "burst_usec": 0
     },
@@ -82,13 +82,13 @@
   },
   "disk_usage": {
     "directories_bytes": {
-      "outputs/raw": 2025617,
+      "outputs/raw": 2053249,
       "build": 16352,
-      "results": 7045
+      "results": 9697
     },
-    "tracked_total_bytes": 2049014,
+    "tracked_total_bytes": 2079298,
     "filesystem_total_bytes": 3935732387840,
-    "filesystem_used_bytes": 2887989866496,
-    "filesystem_free_bytes": 847742812160
+    "filesystem_used_bytes": 2897409064960,
+    "filesystem_free_bytes": 838323613696
   }
 }
