@@ -1,0 +1,8 @@
+vendor_upstream/
+outputs/raw/
+.lake/
+__pycache__/
+*.pyc
+*.o
+bin/
+build/
