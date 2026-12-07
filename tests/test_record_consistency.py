@@ -74,6 +74,14 @@ class TestM1RecordConsistency(unittest.TestCase):
         src = (ROOT / "scripts" / "independent_planar_check.py").read_text(encoding="utf-8")
         self.assertNotIn("read_bytes(", src)
 
+    def test_runner_and_scripts_hardening_invariants(self):
+        cg_runner = (ROOT / "scripts" / "run_in_shared_cgroup.sh").read_text(encoding="utf-8")
+        self.assertNotRegex(cg_runner, r"\bdu\s+-")
+        self.assertIn('readonly SLICE="app-tammes17research.slice"', cg_runner)
+        for rel in ("scripts/run_m1_stage0_controls.sh", "tests/test_small_reproduction.py"):
+            content = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("|| true", content, f"found forbidden '|| true' in {rel}")
+
     def test_streaming_planar_check_synthetic_fixtures(self):
         # 1) Tetrahedron K4 (n=4, 4 triangles) + Triangular prism (n=6, 2 triangles + 3 quads)
         k4 = [[2, 3, 4], [3, 1, 4], [1, 2, 4], [1, 3, 2]]

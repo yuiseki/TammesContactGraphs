@@ -60,7 +60,7 @@ if [[ "$MODE" == "all" ]]; then
 
   for n in 8 9 10 11 12; do
     "$E_RAW" -p "$n" 2>/dev/null | ./build/independent_class_filter > "outputs/raw/ind_n${n}.txt"
-    "$E_MD5" -p -f6 -u "$n" 2> "outputs/raw/pmd5_n${n}.txt" || true
+    "$E_MD5" -p -f6 -u "$n" 2> "outputs/raw/pmd5_n${n}.txt"
   done
 
   for spec in "15:$P15:12:3" "15:$P15:13:2" "16:$P16:12:4" "16:$P16:13:3" "16:$P16:14:2"; do
@@ -73,7 +73,7 @@ else
   # Small mode: run only n=8,9 live filter comparisons; do NOT re-run large enumerations.
   for n in 8 9; do
     "$E_RAW" -p "$n" 2>/dev/null | ./build/independent_class_filter > "outputs/raw/ind_n${n}.txt"
-    "$E_MD5" -p -f6 -u "$n" 2> "outputs/raw/pmd5_n${n}.txt" || true
+    "$E_MD5" -p -f6 -u "$n" 2> "outputs/raw/pmd5_n${n}.txt"
   done
 fi
 

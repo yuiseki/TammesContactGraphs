@@ -1,12 +1,13 @@
 """Small live computation reproduction & shared-cgroup enforcement tests."""
 
 import json
+import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -20,11 +21,14 @@ class TestSmallComputationReproduction(unittest.TestCase):
         self.assertTrue(runner.is_file())
         with tempfile.TemporaryDirectory() as td:
             tel_path = Path(td) / "telemetry.json"
+            ledger_path = Path(td) / "ledger.json"
             proc = subprocess.run(
                 [
                     str(runner),
                     "--telemetry-out",
                     str(tel_path),
+                    "--ledger",
+                    str(ledger_path),
                     "--",
                     "python3",
                     "-c",
@@ -41,6 +45,7 @@ class TestSmallComputationReproduction(unittest.TestCase):
 
             self.assertEqual(tel["exit_code"], 0)
             self.assertFalse(tel["oom_detected"])
+            self.assertFalse(tel["budget_exceeded"])
             self.assertEqual(tel["slice_name"], "app-tammes17research.slice")
 
             for group_key in ("scope", "shared_slice"):
@@ -54,6 +59,60 @@ class TestSmallComputationReproduction(unittest.TestCase):
 
             self.assertIn("directories_bytes", tel["disk_usage"])
             self.assertGreater(tel["disk_usage"]["filesystem_free_bytes"], 0)
+
+    def test_slice_bypass_is_rejected(self):
+        runner = ROOT / "scripts" / "run_in_shared_cgroup.sh"
+        p_cli = subprocess.run(
+            [str(runner), "--slice", "custom-bypass.slice", "--", "echo", "bad"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(p_cli.returncode, 0)
+
+        env = os.environ.copy()
+        env["TAMMES17_RESEARCH_SLICE"] = "custom-bypass.slice"
+        p_env = subprocess.run(
+            [str(runner), "--", "echo", "bad"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(p_env.returncode, 0)
+
+    def test_cpu_budget_auto_stop_before_overflow(self):
+        runner = ROOT / "scripts" / "run_in_shared_cgroup.sh"
+        with tempfile.TemporaryDirectory() as td:
+            tel_path = Path(td) / "budget_tel.json"
+            ledger_path = Path(td) / "budget_ledger.json"
+            ledger_path.write_text(
+                json.dumps({"baseline_cpu_seconds": 0.0, "entries": []}),
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [
+                    str(runner),
+                    "--telemetry-out",
+                    str(tel_path),
+                    "--ledger",
+                    str(ledger_path),
+                    "--budget-seconds",
+                    "0.25",
+                    "--",
+                    "python3",
+                    "-c",
+                    "x = 0\nwhile True:\n  x = (x + 1) & 0xFFFF",
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 124)
+            tel = json.loads(tel_path.read_text(encoding="utf-8"))
+            self.assertTrue(tel["budget_exceeded"])
+            self.assertFalse(tel["oom_detected"])
+            self.assertGreaterEqual(tel["new_cumulative_cpu_seconds"], 0.25)
 
     def test_small_live_filter_vs_plantri_md5_n8_n9(self):
         c_src = ROOT / "scripts" / "independent_class_filter.c"
@@ -73,15 +132,28 @@ class TestSmallComputationReproduction(unittest.TestCase):
         )["independent_class_filter"]
 
         for n_str in ("8", "9"):
-            cmd = (
-                f'"{e_raw}" -p {n_str} 2>/dev/null | "{c_bin}" && '
-                f'"{e_md5}" -p -f6 -u {n_str} 2>&1 || true'
+            p_raw = subprocess.run(
+                [str(e_raw), "-p", n_str],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                check=True,
             )
-            out = subprocess.check_output(["bash", "-c", cmd], text=True)
-            lines = out.splitlines()
-            kv = dict(tok.split("=") for tok in lines[0].split())
-            m = re.search(r"(\d+)\s+polytopes generated", out)
-            self.assertIsNotNone(m, f"missing plantri_md5 count in:\n{out}")
+            p_flt = subprocess.run(
+                [str(c_bin)],
+                input=p_raw.stdout,
+                capture_output=True,
+                check=True,
+            )
+            p_md5 = subprocess.run(
+                [str(e_md5), "-p", "-f6", "-u", n_str],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            kv = dict(tok.split("=") for tok in p_flt.stdout.decode("utf-8").splitlines()[0].split())
+            combined_md5 = p_md5.stdout + "\n" + p_md5.stderr
+            m = re.search(r"(\d+)\s+polytopes generated", combined_md5)
+            self.assertIsNotNone(m, f"missing plantri_md5 count in:\n{combined_md5}")
             pmd5_live_count = int(m.group(1))
             self.assertEqual(int(kv["in_class"]), pmd5_live_count)
             self.assertEqual(int(kv["total"]), recorded[n_str]["total"])
@@ -116,7 +188,6 @@ class TestSmallComputationReproduction(unittest.TestCase):
             self.assertEqual(res["hex_ge_k"], rec["hex_ge_k"])
             self.assertEqual(res["sha256"], rec["sha256"])
 
-        # Verify raw_n10.pc (1.6 MiB) matches recorded n=10 counts
         raw_n10 = raw_dir / "raw_n10.pc"
         if raw_n10.is_file():
             res10 = ipc.summarize_pc(raw_n10, min_hex=0, chunk_size=32768)
