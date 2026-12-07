@@ -1,0 +1,13 @@
+name = "tammes-contact-graphs"
+version = "0.1.0"
+defaultTargets = ["TammesContactGraphs"]
+# Mathlib is built with the module system; keep allowNonModules = true cleanly.
+allowNonModules = true
+
+[[lean_lib]]
+name = "TammesContactGraphs"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.35.0"
