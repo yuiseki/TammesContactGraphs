@@ -1,0 +1,89 @@
+{
+  "timestamp_utc": "2026-12-07T12:27:52Z",
+  "slice_name": "app-tammes17research.slice",
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-v"
+  ],
+  "exit_code": 0,
+  "wall_seconds": 4.26623,
+  "usage_cpu_seconds": 4.191749,
+  "usage_cpu_hours": 0.001164375,
+  "slice_usage_cpu_seconds": 6.985988,
+  "slice_usage_cpu_hours": 0.001940552,
+  "oom_detected": false,
+  "scope": {
+    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice/run-rc630673c79524cc584ed5e181c13209c.scope",
+    "memory_max_bytes": 8589934592,
+    "memory_swap_max": "0",
+    "cpu_max": "400000 100000",
+    "memory_peak_bytes": 24592384,
+    "memory_events": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0,
+      "sock_throttled": 0
+    },
+    "cpu_stat": {
+      "usage_usec": 4191749,
+      "user_usec": 4106916,
+      "system_usec": 84833,
+      "nice_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nr_periods": 43,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "oom_detected": false
+  },
+  "shared_slice": {
+    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice",
+    "memory_max_bytes": 8589934592,
+    "memory_swap_max": "0",
+    "cpu_max": "400000 100000",
+    "memory_peak_bytes": 29650944,
+    "memory_events": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0,
+      "sock_throttled": 0
+    },
+    "cpu_stat": {
+      "usage_usec": 6985988,
+      "user_usec": 6675344,
+      "system_usec": 310643,
+      "nice_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nr_periods": 73,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "oom_detected": false
+  },
+  "disk_usage": {
+    "directories_bytes": {
+      "outputs": 2025158,
+      "build": 16352,
+      "results": 4788
+    },
+    "tracked_total_bytes": 2046298,
+    "filesystem_total_bytes": 3935732387840,
+    "filesystem_used_bytes": 2887134097408,
+    "filesystem_free_bytes": 848598581248
+  }
+}

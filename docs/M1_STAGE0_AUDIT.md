@@ -1,14 +1,15 @@
 # Mission M1 Stage 0 Audit Report (`N = 15, 16` Pipelines & `N = 12..14` Controls)
 
-Date: 2026-12-07 UTC.
-Scope: Stage 0 pilot of `tammes-17-M1` (`< 0.3` CPU-hours used; limit `≤ 10` CPU-hours).
+Date: 2026-12-07 UTC (updated after engineering hardening and OpenAI ChatGPT GPT-6.2 audit handoff prep).
+Scope: Stage 0 pilot of `tammes-17-M1` (**~0.252 CPU-hours cumulative** across initial controls and small regression runs; shared Stage 0 cap `≤ 10` CPU-hours across all missions).
 Classification rule: Every claim below is tagged `[FACT]` (directly observed/executed here) or `[INFERENCE]` (extrapolation / judgement).
 
 ---
 
-## 1. Control Reproduction & Independent Enumeration Verification (`N = 12, 13, 14`)
+## 1. Control Reproduction & Independent Filter Verification (`N = 12, 13, 14`)
 
-All control runs executed locally inside `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 -p CPUQuota=400%`.
+> **Important methodological distinction (`[FACT]`)**:
+> Our Stage 0 cross-checks (`independent_class_filter.c` and streaming `independent_planar_check.py`) are **independent class and invariant filters** inspecting existing `>>planar_code<<` streams emitted by `plantri` or `tfilter`. They verify that filtering agrees with `plantri_md5 -p -f6` and `tfilter`, **NOT** that `plantri 5.8`'s underlying planar graph enumeration is complete (an independent graph generator was not implemented in Stage 0).
 
 ### 1.1 Independent Class Filter vs. `plantri_md5 -p -f6` (`n = 8..12`) `[FACT]`
 
@@ -18,13 +19,13 @@ We compiled a standalone C verifier ([`scripts/independent_class_filter.c`](../s
 |---:|---:|---:|---:|---|---|
 | 8 | 257 | 151 | 151 | `[99, 48, 4]` | Exact `[FACT]` |
 | 9 | 2,606 | 1,006 | 1,006 | `[452, 490, 64]` | Exact `[FACT]` |
-| 10 | 32,300 | 8,150 | 8,150 | `[2394, 4757, 999]` | Exact `[FACT]` (+ Python checker matches `8150` `[2394, 4757, 999]`) |
+| 10 | 32,300 | 8,150 | 8,150 | `[2394, 4757, 999]` | Exact `[FACT]` (+ streaming Python filter matches `8150` `[2394, 4757, 999]`) |
 | 11 | 440,564 | 68,728 | 68,728 | `[12250, 43008, 13470]` | Exact `[FACT]` |
 | 12 | 6,384,634 | 606,838 | 606,838 | `[64939, 376331, 165568]` | Exact `[FACT]` |
 
 ### 1.2 Stage-A (`plantri_md5` + `tfilter`) Controls for `N = 15` and `N = 16` `[FACT]`
 
-Measured local runs (`scripts/run_m1_stage0_controls.sh`, summary in [`results/m1_stage0_controls.json`](../results/m1_stage0_controls.json)):
+Measured initial Stage 0 runs (`scripts/run_m1_stage0_controls.sh`, summary in [`results/m1_stage0_controls.json`](../results/m1_stage0_controls.json)):
 
 | Target | `n` (`k = N - n`) | Class graphs | `tfilter` survivors | Wall time | `plantri_md5` CPU | `us / graph` | Upstream comparison |
 |---|---:|---:|---:|---:|---:|---:|---|
@@ -34,9 +35,22 @@ Measured local runs (`scripts/run_m1_stage0_controls.sh`, summary in [`results/m
 | `N = 16` (`params16ft.txt`) | 13 (`k=3`) | 5,447,863 | 19 | 41.68 s | 39.97 s | 7.65 | Matches Kępiński Table 3.1 (`19` survivors) `[FACT]` |
 | `N = 16` (`params16ft.txt`) | 14 (`k=2`) | 49,661,857 | 5,215 | 691.69 s | 650.97 s | 13.93 | Matches Kępiński Table 3.1 (`5,215` survivors) `[FACT]` |
 
-All `5` (`N15_n12`), `441` (`N15_n13`), `1` (`N16_n12`), `19` (`N16_n13`), and `5,215` (`N16_n14`) survivors additionally passed our independent Python `planar_code` checker (`scripts/independent_planar_check.py`) for 3-connectivity, Euler formula, degree/face bounds, and `hex_count ≥ k` `[FACT]`.
+All `5` (`N15_n12`), `441` (`N15_n13`), `1` (`N16_n12`), `19` (`N16_n13`), and `5,215` (`N16_n14`) survivors passed our independent Python **streaming** `planar_code` filter (`scripts/independent_planar_check.py`, single-pass chunked read + incremental SHA-256 with zero `read_bytes()`) for 3-connectivity, Euler formula, degree/face bounds, and `hex_count ≥ k` `[FACT]`.
 
-Total local Stage 0 CPU used across all compilation and control runs: **~0.25 CPU-hours** (`< 2.5%` of the 10 CPU-hour cap) `[FACT]`.
+### 1.3 Shared Cgroup Enforcement, Telemetry & Test Separation `[FACT]`
+
+1. **Shared resource slice**: [`scripts/run_in_shared_cgroup.sh`](../scripts/run_in_shared_cgroup.sh) binds every research worker and child process to a single shared systemd user slice (`app-tammes17research.slice`) enforcing `MemoryMax=8G` (`8589934592` bytes), `MemorySwapMax=0`, and `CPUQuota=400%` (`400000 100000`) at both slice and child-scope levels, and records `memory.peak`, `cpu.stat`, `memory.events`/OOM status, and `disk_usage` as JSON.
+2. **Test suite separation**:
+   - [`tests/test_record_consistency.py`](../tests/test_record_consistency.py) validates JSON/SHA-256/literature consistency of `results/m1_stage0_controls.json`, verifies removal of `read_bytes(`, and tests streaming error/3-connectivity handling on synthetic `.pc` fixtures.
+   - [`tests/test_small_reproduction.py`](../tests/test_small_reproduction.py) executes live shared-cgroup enforcement checks, live `plantri -p` vs `plantri_md5` comparisons at `n = 8, 9`, and streaming re-verification of existing `.pc` files (`raw_n10.pc`, `N15_n12.pc`..`N16_n14.pc`) without re-running the `49.66M`-graph enumeration.
+3. **Measured small-regression telemetry** ([`results/m1_stage0_regression_telemetry.json`](../results/m1_stage0_regression_telemetry.json), `Ran 6 tests in 4.143s OK`):
+   - `scope.usage_cpu_seconds`: `4.191749 s` (`0.001164` CPU-hours); `scope.memory_peak_bytes`: `24,592,384` bytes (~`23.5 MiB`).
+   - `shared_slice.cpu_stat.usage_usec`: `6,985,988` (`6.985988 s` = `0.001941` CPU-hours, covering both `--mode small` pre-check and the 6-test suite); `shared_slice.memory_peak_bytes`: `29,650,944` bytes (~`28.3 MiB`).
+   - `oom_detected`: `false`; `disk_usage.tracked_total_bytes`: `2,046,298` bytes (~`1.95 MiB`); `filesystem_free_bytes`: `848,598,581,248` bytes.
+4. **Cumulative Stage 0 CPU consumption**:
+   - Initial Stage 0 controls (`n = 8..14`, prior to shared-slice telemetry wrapper): **~0.25 CPU-hours** estimated (`plantri_md5` self-reported `736.18 s` across `N15/N16` controls plus `~6.5 s` for `n = 8..12`, `tfilter`, `C`/Python filters, and builds; `memory.peak`/`cpu.stat` were not captured then).
+   - Shared-slice small regression & telemetry checks: **`0.0020` CPU-hours** (`7.12 s` cumulative on `app-tammes17research.slice` including wrapper check).
+   - **Total cumulative Stage 0 CPU**: **~0.252 CPU-hours** out of the shared **`10` CPU-hours** cap across all missions (~`9.75` CPU-hours remaining).
 
 ---
 
@@ -68,7 +82,7 @@ Total local Stage 0 CPU used across all compilation and control runs: **~0.25 CP
   4. **`n = 13` manual closure outside main join**: Main join runs `--no-low` for `n = 12, 13`; `n = 13` rests on `n13-closure.md` (`15` killed deterministically + MPFR verified, `4` remaining closed with R3/R4) executed manually outside `t16final.py` `[FACT]`.
   5. **`g1filt` differs from `tfilter`**: `g1filt.c` ties opposite rhombus angles equal by default (valid geometrically, killing `25,512` more graphs than `tfilter`), so `G1` verifies soundness against a stronger filter rather than bit-identical conditions `[FACT]`.
   6. **Single-machine / lab dependency**: `D1`, `D4` (`exact16.md`), `tfilter`/`plantri` completeness, and the prose-to-Lean alignment (`RelSys`, `HexChoice`) have only internal agent audits `[FACT]`.
-- **Audit conclusion**: **No falsifying flaw found in Stage 0 controls (`n = 12, 13, 14` counts reproduce cleanly), but `N = 16` remains a Conditional Proof Candidate with `G5` (tree archive) and external verification open** `[INFERENCE]`. Thus treating `N = 17` as the active frontier while keeping `N = 16`'s exact `t16` verification status strictly transparent is appropriate `[INFERENCE]`.
+- **Audit conclusion**: **No falsifying flaw found in Stage 0 controls (`n = 12, 13, 14` counts reproduce cleanly), but `N = 16` remains a Conditional Proof Candidate with `G5` (tree archive) and external verification open** `[INFERENCE]`.
 
 ---
 
@@ -82,4 +96,12 @@ From our measured Stage 0 rate (`13.93 us/graph` single-thread at `n = 14`, domi
 | Re-run `N = 16` Stage A (`n=15,16`) | `4.71 × 10^9` | **~18–22 CPU-hours** | Full Level 2 + checker + 5% MPFR: **`756+` core/unit-hours** `[FACT]` |
 | Unpruned `N = 17` (`plantri -p -f6`, `n=17`) | `~4.0 × 10^{10}` (×9.3 est.) | **~155 CPU-hours** (enumeration alone) | Unpruned Level 2 + verification: **~6,000–15,000+ core-hours** `[INFERENCE]` |
 
-**Key strategic takeaway**: Full `N = 16` Stage 1 reproduction or unpruned `N = 17` enumeration clearly exceeds `10` CPU-hours and requires dedicated user budget approval. Before asking for such a budget, Missions `M3`, `M4`, and `M5` establish Danzer `N = 17` exact algebra/rigidity and mathematically proved pruning reductions (`7`-gon exclusion, rattler bounds, vertex-face prohibitions) to test whether `N = 17` candidate counts can be collapsed by orders of magnitude inside the generator.
+---
+
+## 5. Remaining Open Audit Issues `[FACT]`
+
+1. **Enumeration completeness not independently generated**: Stage 0 checked `plantri` output using independent C and Python class/invariant filters, NOT an independent planar-graph generator. Any unconditional `N = 17` enumeration claim still trusts `plantri 5.8` (or requires an independent enumerator / Lean-checked generation step later).
+2. **Initial `N16_n14` telemetry history**: The initial `49,661,857`-graph `N16_n14` control ran under an individual `systemd-run` scope prior to adding `run_in_shared_cgroup.sh`'s `memory.peak`/`cpu.stat` JSON telemetry (not re-run to save Stage 0 budget; its output `.pc` was re-verified under the shared slice).
+3. **`N = 15` Zenodo certificate replay deferred**: Full `tammes15-certificates.tar.xz` Level 2 + Comparator CI replay (~2.6 core-hours) has not yet been executed locally (`Stage 1` candidate).
+4. **`N = 16` unresolved gaps**: Unrefereed status, missing archived search trees (`G5`), 5% + 86-tail MPFR coverage (with 22.2 h tail runtime), manual `n = 13` closure, and `g1filt` inequality divergence remain open in upstream `N = 16`.
+5. **Pre-enumeration `N = 17` foundations un-audited / unproved**: `M3`, `M4`, and `M5` remain `DRAFT` awaiting independent audit by OpenAI ChatGPT (GPT-6.2); in particular, `7`-gon exclusion (`7 t_D < 2π`), rattler cap `k_max`, and the `BVCert8` vs. Hashimoto `d = 13` SDP degree gap must be resolved before requesting any large-scale Stage 1 enumeration budget.
