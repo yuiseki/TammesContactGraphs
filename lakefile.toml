@@ -3,9 +3,15 @@ version = "0.1.0"
 defaultTargets = ["TammesContactGraphs"]
 # Mathlib is built with the module system; keep allowNonModules = true cleanly.
 allowNonModules = true
+moreLeanArgs = ["-j", "2"]
 
 [[lean_lib]]
 name = "TammesContactGraphs"
+
+[[require]]
+name = "lean-geometric-rigidity"
+git = "https://github.com/yuiseki/LeanGeometricRigidity.git"
+rev = "cc5d2284015b586c8db83a6e7b263e73eb2e56a4"
 
 [[require]]
 name = "mathlib"

@@ -1,1 +1,3 @@
+import TammesContactGraphs.LocalOpt.SO3Slice
+import TammesContactGraphs.LocalOpt.Jamming
 import TammesContactGraphs.Danzer17

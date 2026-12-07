@@ -2,3 +2,5 @@ import TammesContactGraphs.Danzer17.Root
 import TammesContactGraphs.Danzer17.Coords
 import TammesContactGraphs.Danzer17.Identities
 import TammesContactGraphs.Danzer17.Separation
+import TammesContactGraphs.Danzer17.LocalOptCert
+import TammesContactGraphs.Danzer17.LocalOpt

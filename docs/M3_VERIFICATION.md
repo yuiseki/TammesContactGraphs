@@ -60,3 +60,8 @@ All runs were enforced under immutable `app-tammes17research.slice` (`MemoryMax=
 
 - Disk usage (`statvfs` + `os.scandir`, no `du`): tracked work directories `2,079,298 B` (`outputs/raw`: `2,053,249 B`, `build`: `16,352 B`, `results`: `9,697 B`); filesystem free `~780.75 GiB` (`838,323,613,696 B`).
 - Cumulative Stage 0 CPU consumption across M1 + hardening + M3 (`outputs/raw/stage0_cpu_ledger.json`, including `907.12 s` M1 Stage 0 baseline): **`1,401.99 s` (`0.3894 CPU-hours`) / `10.0 CPU-hours` shared cap** (`budget_exceeded: false`, `oom_detected: false`).
+
+## Independent Audit Note (2026-12-08, OpenAI ChatGPT GPT-6.2)
+
+- **Primary success criteria confirmed**: Audited against commit `7db06b2a8f3648ca4dc3bfd6da4e197da35a3993`. Independent SymPy rational verification confirmed that `P17` has a unique real root `uD` in the unified interval `I_D = [157/250, 629/1000] = [0.628, 0.629]` with positive derivative across `I_D`, and Lean theorem `existsUnique_root_P17_in_ID` verifies this in the Lean 4 kernel.
+- **Interval scope clarification (M3 files left frozen)**: In [`TammesContactGraphs/Danzer17/Coords.lean`](../TammesContactGraphs/Danzer17/Coords.lean), positivity of denominators/radicands (`radicand_sx_uD_pos`, `radicand_sy_uD_pos`, `zDDen_uD_pos`, `one_add_zC_uD_pos`, `one_add_zD_uD_pos`, `uD_sub_zD_zE_pos`) and outward rational enclosures (`iv_*`) are proved at the unique root `uD` using the tightened bracket `J_D = [628094415070/10^12, 628094415071/10^12] ⊆ I_D`, rather than uniformly over all points of `I_D`. Over `ℚ`, irreducibility of `P_17` is checked in [`scripts/verify_danzer17_algebra.py`](../scripts/verify_danzer17_algebra.py) outside Lean's kernel.
