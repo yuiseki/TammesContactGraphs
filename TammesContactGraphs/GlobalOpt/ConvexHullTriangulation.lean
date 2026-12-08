@@ -2980,3 +2980,92 @@ lemma openCircleArc_nudge_mem_openVertexSphericalTriangle {a b c : UnitSphere}
     linarith only [habs, hεabs]
   · rw [inner_add_left, real_inner_smul_left, inner_sphericalCross_self_right, zero_add]
     exact mul_pos hε_pos hw_ca
+
+/-- For any finite set `S` of hull darts sharing the same source vertex `v`, the positive-direction
+open angular arcs `openCircleArc (φ d) (α d)` around `q v` in a common right-handed tangent frame
+`(e₁, e₂)` are pairwise disjoint. -/
+lemma hullDart_openCircleArc_pairwiseDisjoint {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q) (v : Fin n) {S : Finset (HullDart q)}
+    (hS_src : ∀ d ∈ S, hullSrc hq_inj d = v)
+    {e₁ e₂ : Danzer17.E3}
+    (he1_norm : ‖e₁‖ = 1) (he2_norm : ‖e₂‖ = 1)
+    (hv_e1 : inner ℝ (q v).1 e₁ = 0) (hv_e2 : inner ℝ (q v).1 e₂ = 0)
+    (he1_e2 : inner ℝ e₁ e₂ = 0)
+    (hcross_e12 : sphericalCross e₁ e₂ = (q v).1)
+    (hproj : ∀ y z : Danzer17.E3,
+      inner ℝ y e₁ * inner ℝ z e₁ + inner ℝ y e₂ * inner ℝ z e₂ =
+        inner ℝ y z - inner ℝ (q v).1 y * inner ℝ (q v).1 z)
+    {φ : HullDart q → ℝ}
+    (hφ_mem : ∀ d ∈ S, φ d ∈ Set.Ico (0 : ℝ) (2 * Real.pi))
+    (hφ_cos : ∀ d ∈ S,
+      Real.cos (φ d) =
+        inner ℝ (q (hullDst hq_inj d)).1 e₁ / ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖)
+    (hφ_sin : ∀ d ∈ S,
+      Real.sin (φ d) =
+        inner ℝ (q (hullDst hq_inj d)).1 e₂ / ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖) :
+    (S : Set (HullDart q)).PairwiseDisjoint
+      (fun d => openCircleArc (φ d)
+        (sphericalInteriorAngle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d)))) := by
+  intro d₁ hd₁ d₂ hd₂ hne
+  rw [Finset.mem_coe] at hd₁ hd₂
+  change Disjoint _ _
+  rw [Set.disjoint_left]
+  intro θ hθ₁ hθ₂
+  have hsrc1 : hullSrc hq_inj d₁ = v := hS_src d₁ hd₁
+  have hsrc2 : hullSrc hq_inj d₂ = v := hS_src d₂ hd₂
+  have ht1 : IsPositiveSphericalTriangle (q v) (q (hullDst hq_inj d₁)) (q (hullThird hq_inj d₁)) := by
+    rw [← hsrc1]
+    exact hullDart_tri_positive hq_inj d₁
+  have ht2 : IsPositiveSphericalTriangle (q v) (q (hullDst hq_inj d₂)) (q (hullThird hq_inj d₂)) := by
+    rw [← hsrc2]
+    exact hullDart_tri_positive hq_inj d₂
+  obtain ⟨ε₁, hε₁_pos, hε₁⟩ :=
+    openCircleArc_nudge_mem_openVertexSphericalTriangle ht1
+      he1_norm he2_norm hv_e1 hv_e2 he1_e2 hcross_e12 hproj
+      (hφ_mem d₁ hd₁) (hφ_cos d₁ hd₁) (hφ_sin d₁ hd₁) hθ₁
+  obtain ⟨ε₂, hε₂_pos, hε₂⟩ :=
+    openCircleArc_nudge_mem_openVertexSphericalTriangle ht2
+      he1_norm he2_norm hv_e1 hv_e2 he1_e2 hcross_e12 hproj
+      (hφ_mem d₂ hd₂) (hφ_cos d₂ hd₂) (hφ_sin d₂ hd₂) hθ₂
+  let ε : ℝ := min ε₁ ε₂ / 2
+  have hε_pos : 0 < ε := by
+    dsimp only [ε]
+    exact half_pos (lt_min hε₁_pos hε₂_pos)
+  have hε_lt1 : ε < ε₁ := by
+    dsimp only [ε]
+    have hmin_pos : 0 < min ε₁ ε₂ := lt_min hε₁_pos hε₂_pos
+    have hmin_le : min ε₁ ε₂ ≤ ε₁ := min_le_left ε₁ ε₂
+    linarith only [hmin_pos, hmin_le]
+  have hε_lt2 : ε < ε₂ := by
+    dsimp only [ε]
+    have hmin_pos : 0 < min ε₁ ε₂ := lt_min hε₁_pos hε₂_pos
+    have hmin_le : min ε₁ ε₂ ≤ ε₂ := min_le_right ε₁ ε₂
+    linarith only [hmin_pos, hmin_le]
+  obtain ⟨h1, hr1_open⟩ := hε₁ ε hε_pos hε_lt1
+  obtain ⟨_, hr2_open⟩ := hε₂ ε hε_pos hε_lt2
+  let r : UnitSphere := normalizeUnitSphere ((q v).1 + ε • (Real.cos θ • e₁ + Real.sin θ • e₂)) h1
+  have hr1 : r ∈ triOpenSet hq_inj d₁.tri := by
+    rw [mem_triOpen_iff_dart, hsrc1]
+    exact (mem_openVertexSphericalTriangle_iff ht1).mp hr1_open
+  have hr2 : r ∈ triOpenSet hq_inj d₂.tri := by
+    rw [mem_triOpen_iff_dart, hsrc2]
+    exact (mem_openVertexSphericalTriangle_iff ht2).mp hr2_open
+  have htri_eq : d₁.tri = d₂.tri := by
+    by_contra htri_ne
+    exact (Set.disjoint_left.mp (pairwise_disjoint_openTriangles hq_inj htri_ne)) hr1 hr2
+  have hsrc_eq : hullSrc hq_inj d₁ = hullSrc hq_inj d₂ := hsrc1.trans hsrc2.symm
+  have hsides : d₁.side = d₂.side := by
+    have hdist := triV_distinct hq_inj d₂.tri
+    rcases d₁ with ⟨t₁, s₁⟩
+    rcases d₂ with ⟨t₂, s₂⟩
+    dsimp only at htri_eq hsrc_eq
+    subst htri_eq
+    fin_cases s₁ <;> fin_cases s₂ <;> simp [hullSrc] at hsrc_eq ⊢
+    all_goals first
+      | exact absurd hsrc_eq hdist.1
+      | exact absurd hsrc_eq hdist.2.2.symm
+      | exact absurd hsrc_eq hdist.1.symm
+      | exact absurd hsrc_eq hdist.2.1
+      | exact absurd hsrc_eq hdist.2.2
+      | exact absurd hsrc_eq hdist.2.1.symm
+  exact hne (HullDart.ext htri_eq hsides)

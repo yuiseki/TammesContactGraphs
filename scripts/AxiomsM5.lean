@@ -260,3 +260,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.openCircleArc_nudge_mem_openVertexSphericalTriangle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms openCircleArc_nudge_mem_openVertexSphericalTriangle
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullDart_openCircleArc_pairwiseDisjoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullDart_openCircleArc_pairwiseDisjoint
