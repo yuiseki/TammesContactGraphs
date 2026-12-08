@@ -1,0 +1,242 @@
+import TammesContactGraphs.GlobalOpt.Attainment
+import TammesContactGraphs.GlobalOpt.ContactGeom
+import TammesContactGraphs.GlobalOpt.Normalization
+import TammesContactGraphs.GlobalOpt.CombinatorialMap
+import TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
+
+/-!
+# M5 Axiom Audit (Completed Modules)
+
+Verifies that every headline proved theorem in the completed M5 modules (`Attainment`,
+`ContactGeom`, `Normalization`, `CombinatorialMap`, and `ConvexHullTriangulation` Sections 1–4b-1)
+depends solely on standard Lean axioms (`[propext, Classical.choice, Quot.sound]`, or a subset
+thereof), with zero `sorryAx` and zero `Lean.ofReduceBool` / `native_decide`.
+-/
+
+open TammesContactGraphs.GlobalOpt
+
+/-! ## Attainment.lean -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_optimal_tammes17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_optimal_tammes17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.arccos_uD_le_tammes17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms arccos_uD_le_tammes17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.uOpt17_le_uD' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms uOpt17_le_uD
+
+/-- info: 'TammesContactGraphs.GlobalOpt.ultimate_goal_iff_tammes17_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ultimate_goal_iff_tammes17_eq
+
+/-- info: 'TammesContactGraphs.GlobalOpt.cap_area_upper_bound_17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms cap_area_upper_bound_17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.delsarte11_no_code_17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms delsarte11_no_code_17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.tammes17_lt_arccos_three_fifths' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms tammes17_lt_arccos_three_fifths
+
+/-- info: 'TammesContactGraphs.GlobalOpt.three_fifths_lt_uOpt17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms three_fifths_lt_uOpt17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.uOpt17_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms uOpt17_bounds
+
+/-- info: 'TammesContactGraphs.GlobalOpt.pi_div_four_lt_tammes17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms pi_div_four_lt_tammes17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.tammes17_lt_pi_div_three' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms tammes17_lt_pi_div_three
+
+/-! ## ContactGeom.lean -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.universal_contact_deg_le_five' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms universal_contact_deg_le_five
+
+/-- info: 'TammesContactGraphs.GlobalOpt.cramer_triple_E3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms cramer_triple_E3
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_rightHanded_tangent_frame' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_rightHanded_tangent_frame
+
+/-- info: 'TammesContactGraphs.GlobalOpt.contact_edge_exposed_1face' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms contact_edge_exposed_1face
+
+/-- info: 'TammesContactGraphs.GlobalOpt.contact_edges_noncrossing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms contact_edges_noncrossing
+
+/-- info: 'TammesContactGraphs.GlobalOpt.in_strictlyConvexSphPoly_iff_fan_cone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms in_strictlyConvexSphPoly_iff_fan_cone
+
+/-- info: 'TammesContactGraphs.GlobalOpt.ear_no_rattler' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ear_no_rattler
+
+/-- info: 'TammesContactGraphs.GlobalOpt.triangle_no_rattler' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms triangle_no_rattler
+
+/-- info: 'TammesContactGraphs.GlobalOpt.convex_quad_no_rattler' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms convex_quad_no_rattler
+
+/-- info: 'TammesContactGraphs.GlobalOpt.convex_pentagon_no_rattler' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms convex_pentagon_no_rattler
+
+/-- info: 'TammesContactGraphs.GlobalOpt.rattler_dist_to_contact_edge_gt_half' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rattler_dist_to_contact_edge_gt_half
+
+/-! ## Normalization.lean -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_minEdge_optimal17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_minEdge_optimal17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.minEdge_optimal17_unshiftable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms minEdge_optimal17_unshiftable
+
+/-- info: 'TammesContactGraphs.GlobalOpt.unshiftable_deg_ge_three' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms unshiftable_deg_ge_three
+
+/-- info: 'TammesContactGraphs.GlobalOpt.unshiftable_consecutive_angle_lt_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms unshiftable_consecutive_angle_lt_pi
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hemisphere_escape_uniform' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hemisphere_escape_uniform
+
+/-- info: 'TammesContactGraphs.GlobalOpt.ball_subset_convexHull_of_component' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ball_subset_convexHull_of_component
+
+/-- info: 'TammesContactGraphs.GlobalOpt.zero_mem_convexHull_of_component' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms zero_mem_convexHull_of_component
+
+/-- info: 'TammesContactGraphs.GlobalOpt.minEdge_optimal17_active_nonempty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms minEdge_optimal17_active_nonempty
+
+/-- info: 'TammesContactGraphs.GlobalOpt.minEdge_optimal17_active_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms minEdge_optimal17_active_connected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.minEdge_optimal17_active_card_ge_nine' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms minEdge_optimal17_active_card_ge_nine
+
+/-- info: 'TammesContactGraphs.GlobalOpt.minEdge_optimal17_rattlers_le_eight' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms minEdge_optimal17_rattlers_le_eight
+
+/-! ## CombinatorialMap.lean -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.ribbon_euler_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ribbon_euler_le
+
+/-- info: 'TammesContactGraphs.GlobalOpt.CombMap.combMap_euler_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms CombMap.combMap_euler_le
+
+/-- info: 'TammesContactGraphs.GlobalOpt.CombMap.isConnected_of_vertex_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms CombMap.isConnected_of_vertex_connected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.CombMap.deleteEdge' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms CombMap.deleteEdge
+
+/-- info: 'TammesContactGraphs.GlobalOpt.two_connected_of_vertex_simple_faces' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms two_connected_of_vertex_simple_faces
+
+/-! ## ConvexHullTriangulation.lean (Sections 1–4b-1) -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.facetCycle_strictlyConvex' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms facetCycle_strictlyConvex
+
+/-- info: 'TammesContactGraphs.GlobalOpt.facetNormal_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms facetNormal_unique
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_unique_adjacent_facet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_unique_adjacent_facet
+
+/-- info: 'TammesContactGraphs.GlobalOpt.vertex_mem_some_facet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms vertex_mem_some_facet
+
+/-- info: 'TammesContactGraphs.GlobalOpt.contact_edge_is_facet_boundary' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms contact_edge_is_facet_boundary
+
+/-- info: 'TammesContactGraphs.GlobalOpt.tri_isPositiveSphericalTriangle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms tri_isPositiveSphericalTriangle
+
+/-- info: 'TammesContactGraphs.GlobalOpt.pairwise_disjoint_openTriangles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms pairwise_disjoint_openTriangles
+
+/-- info: 'TammesContactGraphs.GlobalOpt.surfaceAreaMeasure_hullBadSet_zero' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms surfaceAreaMeasure_hullBadSet_zero
+
+/-- info: 'TammesContactGraphs.GlobalOpt.univ_diff_badSet_subset_iUnion_openTriangles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms univ_diff_badSet_subset_iUnion_openTriangles
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullDart_inj_of_src_dst' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullDart_inj_of_src_dst
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_unique_twin_hullDart' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_unique_twin_hullDart
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullInvFun_invol' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullInvFun_invol
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullSrc_rot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullSrc_rot
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullDst_rot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullDst_rot
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullFacePerm_eq_nextTri' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullFacePerm_eq_nextTri
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullSrc_surj' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullSrc_surj
