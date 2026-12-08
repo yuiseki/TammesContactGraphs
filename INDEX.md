@@ -1,0 +1,321 @@
+# TammesContactGraphs — Resumption Index & M5 Technical Handoff
+
+**Repository**: `yuiseki/TammesContactGraphs` (`main` branch)  
+**Target Milestone**: `tammes-17-M5` (`Status: READY`, canonical SHA-256 `3c0dc8ad26931fcc6c928c927a5b6110469eae17dc5d06553e84c57dd6d78416`)  
+**Governance Repo**: `yuiseki/LeanYuisekinLeftToSolve` (branch `agy/tammes-17-plan-and-m1-pilot`, PR #9 — **DO NOT MERGE**)  
+**Handoff Trigger**: Weekly AI model quota preservation — M5 proof work paused cleanly right after completing, verifying, and axiom-auditing `TammesContactGraphs/GlobalOpt/ConvexHullTriangulation.lean` Sections 1–4b-1.
+
+---
+
+## 1. Immediate Resumption Protocol (No Repo Re-Exploration Needed)
+
+### Hard Rules & Prohibitions
+1. **Do NOT weaken M5 success criteria** or treat any unproved module (`ConvexHullTriangulation` Section 4b-2, `SphericalFaces`, `Completeness`) or unexecuted script (`scripts/screen_tammes17_counterexamples.py`) as complete.
+2. **Do NOT delete/prune any search candidate** using an unproved condition (Fallbacks 1, 2, 3 are mandatory unless proved in Lean on the common witness `X_opt`).
+3. **Do NOT modify**:
+   - M3/M4 Lean files: `TammesContactGraphs/Danzer17/*`, `TammesContactGraphs/LocalOpt/*`, `TammesContactGraphs.lean`, `scripts/Axioms.lean`.
+   - External sibling repos (`.lake/packages/lean-geodesy` is read-only; no extensions to `LeanStateEstimation`, etc.).
+   - `M1`, `M2`, `README.md`, or the body of `M5-global-necessary-conditions.md` in `LeanYuisekinLeftToSolve.agy`.
+4. **Path Hygiene**: Never commit local home-directory or workspace absolute paths in any tracked file.
+5. **Resource Isolation**: Execute ALL Lean builds, Lean checks, Python scripts, and tests **serially** (never overlap heavy jobs; never use `pgrep -f`, `pkill -f`, `du`, or `|| true`) inside the locked shared cgroup:
+   ```bash
+   ./scripts/run_in_shared_cgroup.sh --telemetry-out results/<name>_telemetry.json -- \
+     taskset -c 0,1 <command>
+   ```
+
+### Exact Build & Axiom Verification Commands
+```bash
+# Build all currently proved M3, M4, and M5 modules (9093 jobs, exits 0 cleanly):
+./scripts/run_in_shared_cgroup.sh --telemetry-out results/m5_build_check_telemetry.json -- \
+  taskset -c 0,1 lake build \
+  TammesContactGraphs \
+  TammesContactGraphs.GlobalOpt.Attainment \
+  TammesContactGraphs.GlobalOpt.ContactGeom \
+  TammesContactGraphs.GlobalOpt.Normalization \
+  TammesContactGraphs.GlobalOpt.CombinatorialMap \
+  TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
+
+# Audit standard axioms ([propext, Classical.choice, Quot.sound], 0 sorryAx, 0 native_decide):
+./scripts/run_in_shared_cgroup.sh --telemetry-out results/axioms_m3m4_telemetry.json -- \
+  taskset -c 0,1 lake env lean scripts/Axioms.lean
+./scripts/run_in_shared_cgroup.sh --telemetry-out results/axioms_m5_telemetry.json -- \
+  taskset -c 0,1 lake env lean scripts/AxiomsM5.lean
+```
+
+*(Note on external dependency warning during `lake build`: replaying `.lake/packages/lean-geometric-rigidity/.../Goal.lean` emits `declaration uses sorry` warnings from that external package. Neither M3/M4 nor M5 theorems depend on `Goal.lean`; `scripts/Axioms.lean` and `scripts/AxiomsM5.lean` verify via `#guard_msgs` that all 77 headline theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)*
+
+---
+
+## 2. M5 Success Criteria Attainment Matrix (Strictly Honest)
+
+| M5 Deliverable / Criterion | Quantifier | Status | Verified Artifacts | Remaining Work / Gaps |
+|---|---|---|---|---|
+| **Task 1a**: Audit existing verified `LeanGeodesy` bounds (`BVCert8` etc.) without requiring `d=13` SDP checker | `∀` | **PROVED & AUDITED** | `.lake/packages/lean-geodesy/LeanGeodesy/Spherical/Tammes18BV8.lean`; `Attainment.lean` (`delsarte11_no_code_17`, `cap_area_upper_bound_17`) | Audit showed `Tammes18BV8.lean` certifies `N = 18` (`< 50.655°`), not `N = 17`; `Attainment.lean` instead proves a 100% kernel-verified exact rational Delsarte deg-11 bound `T(17) < arccos(3/5) < π/3` (`0` `native_decide`). |
+| **SC1**: Universal (`∀`) baseline (`T(17) ≤ d_hi`, `deg(v) ≤ 5` for `t ≥ t_D`, no `m ≤ 7` in `∀`) | `∀` | **PROVED & AUDITED** | `Attainment.lean:284-354`, `ContactGeom.lean:735-770`, `scripts/AxiomsM5.lean:38-69` | Individual component theorems are proved and axiom-audited; optionally bundle into a single summary theorem `tammes17_m5_universal_baseline` in `Completeness.lean`. |
+| **SC2**: Global optimum attainment & unshiftable minimal-edge normalization | `∃ X_opt` | **PROVED & AUDITED** | `Attainment.lean:50-154`, `Normalization.lean:59-1464`, `scripts/AxiomsM5.lean:20-34,114-154` | Complete (`exists_minEdge_optimal17`, `minEdge_optimal17_unshiftable`, `deg ∈ [3,5]`, active graph connected with `9 ≤ n ≤ 17`, `k ≤ 8` rattlers). |
+| **Subcomponents for SC3**: Abstract combinatorial map, Euler inequality, edge deletion, 2-connectivity; contact noncrossing & `≤5`-gon no-rattler; convex hull triangulation facets, darts, twin/rot | Helper / `∃ X_opt` | **PROVED & AUDITED** | `CombinatorialMap.lean` (`2055` lines), `ContactGeom.lean` (`1408` lines), `ConvexHullTriangulation.lean` Sec 1–4b-1 (`2492` lines) | Already builds with `0` errors / `0` warnings and passes `#print axioms`. |
+| **SC3**: Integrated completeness theorem (`2/3`-conn, `n - E + F = 2`, convex faces w/ perimeter `< 2π`, `3 ≤ m ≤ 7`, Fallbacks 1–3 on ONE `X_opt`) | Joint `∃ X_opt` | **PARTIAL (IN PROGRESS — NOT COMPLETE)** | Foundation in `Attainment`, `ContactGeom`, `Normalization`, `CombinatorialMap`, `ConvexHullTriangulation` (1–4b-1) | **Remaining**: `ConvexHullTriangulation.lean` Sec 4b-2 (`4` lemmas), new `SphericalFaces.lean` (`glue`, `activeMap`, `3`-connected, `face_perimeter_lt_two_pi`, `m ≤ 7`), new `Completeness.lean` (`AdmissibleL17`, Fallbacks 1–3, integrated theorem). |
+| **Task 4**: Bounded numerical counterexample screening (`≤ 1` CPU-h) | `Numerical` | **NOT YET EXECUTED** | `scripts/screen_tammes17_counterexamples.py` (commit `b393e77`, AST-checked) | Script written; execution deferred to preserve quota/budget until resumed. |
+
+---
+
+## 3. Verified File, Theorem & Line-Number Map
+
+### 3.1 M5 Proved Modules (`TammesContactGraphs/GlobalOpt/`)
+
+| File (Lines) | Key Definitions & Proved Theorems | Line | Axiom Status |
+|---|---|---|---|
+| `GlobalOpt/Attainment.lean` (`358`) | `XDUnit`, `optimalPacking17_exists`, `tammes17`, `uOpt17`, `IsOptimal17` | `47–69` | Verified (`scripts/AxiomsM5.lean`) |
+| | `exists_optimal_tammes17`, `isOptimal17_iff_minGeoDist_ge`, `isOptimal17_iff_isSeparated` | `75–85` | `[propext, Classical.choice, Quot.sound]` |
+| | `arccos_uD_le_tammes17`, `arccos_uOpt17`, `uOpt17_le_uD`, `ultimate_goal_iff_tammes17_eq` | `92–154` | `[propext, Classical.choice, Quot.sound]` |
+| | `cap_area_upper_bound_17`, `delsarte16_bound`, `delsarte11_no_code_17` | `180–297` | `[propext, Classical.choice, Quot.sound]` |
+| | `tammes17_lt_arccos_three_fifths`, `three_fifths_lt_uOpt17`, `uOpt17_bounds`, `pi_div_four_lt_tammes17`, `tammes17_lt_pi_div_three` | `299–354` | `[propext, Classical.choice, Quot.sound]` |
+| `GlobalOpt/ContactGeom.lean` (`1408`) | `contactNeighbors`, `contactDeg`, `cycNext`, `cycPrev`, `StrictlyConvexSphPoly`, `InSphericalCone3`, `OnGeodesicArc` | `42–108` | Verified (`scripts/AxiomsM5.lean`) |
+| | `cramer_triple_E3`, `inSphericalCone3_of_triple_signs`, `in_strictlyConvexSphPoly_iff_fan_cone` | `151–364` | `[propext, Classical.choice, Quot.sound]` |
+| | `cos_sphericalInteriorAngle_eq`, `cos_contact_corner_angle_le`, `contact_corner_angle_gt_pi_div_three`, `contact_corner_angle_ge_alphaD` | `396–465` | Internal helpers |
+| | `exists_polarAngle_of_sq_add_sq_eq_one`, `exists_pair_tangent_cos_ge`, `exists_rightHanded_tangent_frame` | `467–730` | `[propext, Classical.choice, Quot.sound]` |
+| | `universal_contact_deg_le_five` (`∀` degree `≤ 5` without `m ≤ 7`), `contact_edge_exposed_1face`, `contact_edges_noncrossing` | `735–851` | `[propext, Classical.choice, Quot.sound]` |
+| | `ear_no_rattler`, `triangle_no_rattler`, `convex_quad_no_rattler`, `convex_pentagon_no_rattler`, `rattler_dist_to_contact_edge_gt_half` | `853–1406` | `[propext, Classical.choice, Quot.sound]` |
+| `GlobalOpt/Normalization.lean` (`1467`) | `activeVertices`, `rattlerVertices`, `contactEdgeCount`, `IsMinEdgeOptimal17`, `IsShiftable` | `45–67` | Verified (`scripts/AxiomsM5.lean`) |
+| | `exists_minEdge_optimal17`, `exists_nudge_strictly_fewer_edges`, `minEdge_optimal17_unshiftable` | `98–356` | `[propext, Classical.choice, Quot.sound]` |
+| | `unshiftable_deg_ge_three`, `unshiftable_consecutive_angle_lt_pi`, `unshiftable_deg3_neighbor_at_most_one_edge` | `358–566` | `[propext, Classical.choice, Quot.sound]` |
+| | `ContactReachable`, `IsContactComponent`, `hemisphere_escape_of_component`, `hemisphere_escape_uniform` | `568–976` | `[propext, Classical.choice, Quot.sound]` |
+| | `ball_subset_convexHull_of_component`, `zero_mem_convexHull_of_component`, `active_component_card_ge_nine` | `978–1394` | `[propext, Classical.choice, Quot.sound]` |
+| | `minEdge_optimal17_active_nonempty`, `minEdge_optimal17_active_connected`, `minEdge_optimal17_active_card_ge_nine`, `minEdge_optimal17_rattlers_le_eight` | `1396–1465` | `[propext, Classical.choice, Quot.sound]` |
+| `GlobalOpt/CombinatorialMap.lean` (`2055`) | `cycleCount`, `compSetoid`, `compCount`, rotation-system swap lemmas, `ribbon_euler_le` | `30–1320` | `[propext, Classical.choice, Quot.sound]` |
+| | `structure CombMap`, `facePerm`, `edgeCount`, `faceCount`, `isConnected`, `vertexDeg`, `eulerChar`, `combMap_euler_le` | `1325–1385` | `[propext, Classical.choice, Quot.sound]` |
+| | `delRot`, `delInv`, `isConnected_of_vertex_connected`, `deleteEdge` | `1440–1856` | `[propext, Classical.choice, Quot.sound]` |
+| | `two_connected_of_vertex_simple_faces` (`\|V\| ≥ 3`, vertex-simple faces ⇒ 2-connected) | `1861–2054` | `[propext, Classical.choice, Quot.sound]` |
+| `GlobalOpt/ConvexHullTriangulation.lean` (`2492`) | **Sec 1**: Cross-product algebra (`sphericalCross_0/1/2`, `inner_E3_eq`, `sphericalCross_bac_cab`, `norm_sq_sphericalCross`, `perp_cross_eq_smul`, `sin_sum_triple_eq`, `coplanar_circle_triple_pos`) | `36–299` | Internal helpers |
+| | **Sec 2**: `IsFacet`, `facetNormal`, `facetHeight`, `facetAngle`, `facetCycle`, `facetCycle_strictlyConvex`, `facetNormal_unique`, `facet_boundary_edge_char` | `301–761` | Audited (`facetCycle_strictlyConvex`, `facetNormal_unique`) |
+| | **Sec 3**: `giftWrap_unique`, `exists_unique_adjacent_facet`, `vertex_mem_some_facet`, `contact_edge_is_facet_boundary` | `763–1285` | Audited (`exists_unique_adjacent_facet`, `vertex_mem_some_facet`, `contact_edge_is_facet_boundary`) |
+| | **Sec 4a**: `mem_openVertexSphericalTriangle_iff`, `mem_vertexSphericalTriangle_iff`, `openVertexSphericalTriangle_eq_cone`, `HullTriangle`, `HullDart`, `card_hullDart`, `triV0/1/2`, `tri_isPositiveSphericalTriangle`, `pairwise_disjoint_openTriangles`, `hullBadSet`, `surfaceAreaMeasure_hullBadSet_zero`, `univ_diff_badSet_subset_iUnion_openTriangles` | `1287–2111` | Audited (`tri_isPositiveSphericalTriangle`, `pairwise_disjoint_openTriangles`, `surfaceAreaMeasure_hullBadSet_zero`, `univ_diff_badSet_subset_iUnion_openTriangles`) |
+| | **Sec 4b-1**: `hullSrc`, `hullDst`, `hullThird`, `nextTriPerm`, `hullDart_tri_positive`, `hullDart_src_ne_dst`, `mem_triOpen_iff_dart`, `hullDart_inj_of_src_dst`, `exists_unique_twin_hullDart`, `hullInvPerm`, `hullRotPerm`, `hullSrc_rot`, `hullDst_rot`, `hullFacePerm_eq_nextTri`, `hullSrc_surj` | `2114–2490` | Audited (`hullDart_inj_of_src_dst`, `exists_unique_twin_hullDart`, `hullInvFun_invol`, `hullSrc_rot`, `hullDst_rot`, `hullFacePerm_eq_nextTri`, `hullSrc_surj`) |
+
+### 3.2 Read-Only M3 & M4 Modules (Immutable)
+
+| File (Lines) | Headline Declarations | Line | Notes |
+|---|---|---|---|
+| `Danzer17/Root.lean` (`153`) | `P17`, `I_D`, `existsUnique_root_P17_in_ID`, `uD`, `uD_mem_JD` | `22–140` | M3 root uniqueness `[propext, Classical.choice, Quot.sound]` |
+| `Danzer17/Coords.lean` (`475`) | `X_D`, `Ival`, `iv_uD`..`iv_ryG` | `81–471` | Exact `C2v` Danzer coordinates & interval arithmetic |
+| `Danzer17/Identities.lean` (`552`) | `X_D_norm`, `danzerContactPairs`, `X_D_contact_eq` | `351–542` | 17 unit norms & 34 contacts |
+| `Danzer17/Separation.lean` (`800`) | `X_D_noncontact_le`, `X_D_inner_le`, `X_D_angle_ge_arccos`, `arccos_uD_gt_51_09032855_deg`, `danzer17_achievable`, `danzer17_isSeparated_deg`, `danzer17_m3_complete` | `490–776` | 102 non-contacts & M3 completion |
+| `LocalOpt/SO3Slice.lean` (`741`) | `orthSlice`, `SameSO3`, `SameO3`, `SO3_minimizer_mem_slice`, `contact_inner_quadratic_lower_bound` | `59–685` | M4 `SO(3)` orthogonal slice |
+| `LocalOpt/Jamming.lean` (`464`) | `residual_soundness_jamming`, `exact_stress_jamming`, `quantitative_SO3_local_isolation`, `left_inverse_spectral_bound` | `105–428` | M4 quantitative jamming & spectral bound |
+| `Danzer17/LocalOptCert.lean` (`2192`) | `wOrbitHat`, `danzerEdgesFinset`, `res_uD_le_eta`, `danzer17_spectral_lower_bound`, `kappaDanzer_le` | `22–2174` | Rational stress & left-inverse matrix certificate |
+| `Danzer17/LocalOpt.lean` (`664`) | `danzer17_sameO3Perm_iff_sameSO3Perm`, `danzer17_fixed_label_O3_not_SO3`, `danzer17_SO3_local_optimality`, `danzer17_O3_local_optimality`, `danzer17_gram_to_O3_ball`, `danzer17_gram_bridge_local_optimality`, `danzer17_m4_complete` | `106–642` | M4 headline completion |
+
+### 3.3 Read-Only `LeanGeodesy` APIs (`.lake/packages/lean-geodesy/LeanGeodesy/Spherical/`)
+
+| File | Key Symbols & Line Numbers |
+|---|---|
+| `Packing.lean` | `geoDist` (`51`), `IsSphericalCode` (`169`), `IsSeparated` (`173`), `isSeparated_iff_isSphericalCode` (`184`), `IsSeparated.injective` (`190`) |
+| `Topology.lean` | `minGeoDist` (`133`), `le_minGeoDist_iff` (`143`), `exists_optimal_packing` (`170`) |
+| `SurfaceMeasure.lean` | `surfaceAreaMeasure` (`26`), `surfaceAreaMeasure_univ` (`44` — `4 * π`), `measurableSet_openCap` (`109`), `surfaceAreaMeasure_apply_lt_top` (`80`) |
+| `TriangleAngle.lean` | `sphericalCross` (`18`), `sphericalTangent` (`22`), `inwardEdgeNormal` (`26`), `sphericalInteriorAngle` (`31`), `sphericalInteriorAngle_eq_pi_sub_normalGeoDist` (`152`), `IsPositiveSphericalTriangle` (`169`), `vertexSphericalTriangle` (`177`), `openVertexSphericalTriangle` (`185`), `vertexInteriorAngleA/B/C` (`209–215`), `surfaceAreaMeasure_vertexSphericalTriangle_girard` (`335`) |
+| `HemisphereIntersection.lean` | `hemisphereTripleIntersection` (`15`), `openHemisphereTripleIntersection` (`19`), `surfaceAreaMeasure_hemisphereTripleIntersection_sdiff_open_zero` (`54`) |
+| `CapAreaAll.lean` | `openCap_subset_closedCap` (`33`), `surfaceAreaMeasure_openCap` (`398`), `surfaceAreaMeasure_greatCircle_zero` (`406`) |
+| `Tammes18BV8.lean` | `tammes_18_strict_upper_317_500` (`76`), `tammes_18_lt_50_655_deg` (`213`) — strictly `N = 18` |
+
+### 3.4 Scripts, Audits & Docs
+
+| Path (Lines) | Purpose | Line Highlights |
+|---|---|---|
+| `scripts/Axioms.lean` (`112`) | M3 (`10`) & M4 (`13`) `#guard_msgs` axiom checks | `#print axioms` on lines `22..112` |
+| `scripts/AxiomsM5.lean` (`242`) | M5 (`54`) `#guard_msgs` axiom checks across 5 `GlobalOpt` modules | `#print axioms` on lines `22..242` |
+| `scripts/verify_m5_certificates.py` (`187`) | Rational generator/checker for M5 deg-11 Delsarte & geometric margins | `build_delsarte17_factored_poly` (`73`), `check_delsarte_certificate` (`98`) |
+| `scripts/screen_tammes17_counterexamples.py` (`212`) | Bounded Riesz + SLSQP counterexample screening (**NOT YET EXECUTED**) | `riesz_lbfgs_polish` (`69`), `slsqp_polish` (`107`), `main` (`142`) |
+| `scripts/run_in_shared_cgroup.sh` (`404`) | Locked cgroup wrapper (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, `10h` watchdog) | `BASELINE_PRIOR_CPU_SECONDS` (`123`) |
+| `docs/M1_PROVENANCE.md`, `M1_STAGE0_AUDIT.md`, `M3_VERIFICATION.md`, `M4_VERIFICATION.md` | Verification reports for M1, M3, M4 | — |
+
+---
+
+## 4. Minimal Unproved Lemmas & Proof Blueprints
+
+Resume in strict order below (total estimated remaining code: 3 units):
+
+### Unit A — Finish `TammesContactGraphs/GlobalOpt/ConvexHullTriangulation.lean` (Section 4b-2)
+Add at the end of `ConvexHullTriangulation.lean` (immediately after line `2492`):
+1. `hullTriMap_rot_transitive` & `hullTriMap_vertex_angle_sum_eq_two_pi` (prove **together**!):
+   - *Blueprint*: Fix `v : Fin n`, set `D_v = {d : HullDart q | hullSrc hq_inj d = v}`, and equip `(q v)` with `exists_rightHanded_tangent_frame (q v)` `(e₁, e₂)`. Assign each `d ∈ D_v` its polar angle `φ d ∈ [0, 2π)` of `sphericalTangent (q v) (q (hullDst d))` and interior angle `α d = sphericalInteriorAngle (q v) (q (hullDst d)) (q (hullThird d)) ∈ (0, π)` (since `IsPositiveSphericalTriangle` holds by `hullDart_tri_positive`). Show open angular wedges `arcSet d ⊆ [0, 2π)` of length `α d` are pairwise disjoint (if `θ ∈ arcSet d₁ ∩ arcSet d₂`, a small uniform spherical nudge of `q v` at angle `θ` lands in `triOpenSet d₁.tri ∩ triOpenSet d₂.tri`, contradicting `pairwise_disjoint_openTriangles`, forcing `d₁.tri = d₂.tri` and hence `d₁ = d₂` by `hullSrc`/`hullDart_inj_of_src_dst`). Thus 1D Lebesgue `volume` gives `∑_{d ∈ D_v} α d ≤ 2π`. Next, for `d' := hullRotPerm hq_inj hball d`, `hullDst d' = hullThird d`, so `(φ d' - φ d)` shifts mod `2π` by `+α d`. Summing over ANY finite `hullRotPerm`-orbit `C ⊆ D_v` via `Finset.sum_bij` cancels the `φ` telescoping terms modulo `2π` (`∃ k ≥ 1, ∑_{d ∈ C} α d = 2π * k`). Comparing `2π ≤ ∑_{d ∈ C} α d ≤ ∑_{d ∈ D_v} α d ≤ 2π` forces `C = D_v` (single orbit ⇒ `rot_transitive`!) AND `∑_{d ∈ D_v} α d = 2π`!
+2. `hullTriMap` (`noncomputable def hullTriMap : CombMap (Fin n) (HullDart q)`) and `hullTriMap_faceCount_eq`:
+   - *Blueprint*: Prove `(hullTriMap).facePerm = nextTriPerm q` (`hullFacePerm_eq_nextTri`), then `(nextTriPerm q).SameCycle d₁ d₂ ↔ d₁.tri = d₂.tri`, giving a `Quotient ≃ HullTriangle q` bijection and `faceCount = Fintype.card (HullTriangle q)`.
+3. `hullTriMap_isConnected`:
+   - *Blueprint*: Apply `CombMap.isConnected_of_vertex_connected`. Wait: from `v₀, v₁ : Fin n`, lift any two vertices via a 2-segment spherical path `γ : [0, 2] → UnitSphere` through a midpoint `m` avoiding the finite bad set `P = {q i} ∪ {± normalize (n₁ × n₂)}` for distinct facet normals `n₁, n₂` (`Real.Countable` or Hausdorff `Finite` avoidance). By `isPreconnected_Icc` on closed `F₀, F₁` covering `[0, 2]` outside `P` and an algebraic `s₂ • w₁ - s₁ • v₁ = D • z` two-arc non-overlap contradiction against `facetNormal_le`, consecutive boundary triangles share an edge in the hull map, yielding `Relation.ReflTransGen` edge-reachability on `Fin n`.
+4. `hullTriMap_euler_eq_two`:
+   - *Blueprint*: Sum `surfaceAreaMeasure.real (triOpenSet t)` over all `t : HullTriangle q` via `pairwise_disjoint_openTriangles`, `surfaceAreaMeasure_hullBadSet_zero`, and `univ_diff_badSet_subset_iUnion_openTriangles` to get `4 * π = ∑ t, surfaceAreaMeasure.real (triOpenSet t)`. Substitute `surfaceAreaMeasure_vertexSphericalTriangle_girard` on each `t`, regroup inner angles by `hullSrc hq_inj d = v` via `Finset.sum_fiberwise` + `hullTriMap_vertex_angle_sum_eq_two_pi`, obtaining `4 * π = (2 * n - F) * π`, hence `F = 2 * n - 4`. With `3 * F = 2 * E` (`card_hullDart`), `E = 3 * n - 6` and `(hullTriMap).eulerChar = 2`.
+
+### Unit B — New Module `TammesContactGraphs/GlobalOpt/SphericalFaces.lean`
+1. **Purely Algebraic Spherical Polygon Gluing (`glue_strictlyConvexSphPoly`)**:
+   - *Obstacle resolved*: Naive angle chasing cannot prove a merged polygon stays inside one hemisphere (a merged ear could theoretically wrap around the South Pole).
+   - *Resolved proof*: Given `StrictlyConvexSphPoly F₁` (`(a, b, p₁, ..., pᵣ)`) and `StrictlyConvexSphPoly F₂` (`(b, a, q₁, ..., qₛ)`) with both merged corners `< π` (`0 < ⟪pᵣ, b × q₁⟫` and `0 < ⟪qₛ, b × a + ...⟫`, i.e., `0 < inner (q₁) (sphericalCross pᵣ a)` / `0 < inner (b) (sphericalCross pᵣ q₁)` etc.), a **pure 3-step `cramer_triple_E3` positive linear combination** writes every edge normal `pₖ × pₖ₊₁ = (α cᵣ)(pᵣ × a) + (β c_p1)(b × p₁) + (α c_b + β c_a + γ)(b × a)` with ALL scalar coefficients `> 0`, then expands every `qⱼ` positively in `{a, q₁, b}` and `{b, a, qₛ}` to prove `0 < ⟪qⱼ, pₖ × pₖ₊₁⟫` unconditionally without needing any hemisphere precondition!
+2. **Non-Contact Edge Deletion to Active Contact Map (`exists_activeMap`)**:
+   - Start from `(hullTriMap q_act h_inj hball)` on the active core `q_act : activeVertices p uOpt17 → UnitSphere` (`zero_mem_convexHull_of_component` + `ball_subset_convexHull_of_component` from `Normalization.lean`), using `contact_edge_is_facet_boundary` to confirm every contact edge is an undirected hull edge. Delete non-contact edges iteratively via `CombMap.deleteEdge` (`hnot_same` holds automatically when deleting a non-contact edge because if the two darts were in the same face of size `< ...`, wait — wait: two faces are merged precisely because the edge is non-contact and strictly convex face invariants keep faces simple until contact boundary, actually `hnot_same` follows if we delete chordless/non-bridge or prove the 2-cell open region `OpenSphPoly` on `S²` separates distinct faces!). At termination, EVERY map edge is a contact edge, `eulerChar = 2`, `isConnected`, and every face cyclic walk is a `StrictlyConvexSphPoly`.
+3. **3-Connectedness (`activeMap_three_connected`)**:
+   - By `two_connected_of_vertex_simple_faces`, vertex-simple `StrictlyConvexSphPoly` faces already force 2-connectivity (`|V| ≥ 9 ≥ 4`). For any 2-vertex cut `{u, v}`, removing `{u, v}` leaves a non-adjacent face `F₁` containing `u, v`; its bisector `m = normalize (q u + q v)` lies in `OpenSphPoly F₁`, colliding either with contact edge `(u, v)` (`+s • (q u × q v)`) or with a second face `F₂ ≠ F₁` separating the components.
+4. **Polar-Girard Face Perimeter Bound (`face_perimeter_lt_two_pi`)**:
+   - For any `StrictlyConvexSphPoly v`, prove `0 ∉ convexHull ℝ (Set.range (fun i => (v i).1))` (8 lines: any positive combination against `(v 0 × v 1)` etc. strictly positive? Wait: if `0 = ∑ w_i v_i`, take dot with `v₀ × v₁` (`≥ 0` for `i ∉ {0,1}`, `0` for `{0,1}`) ⇒ all `w_i = 0` for `i ∉ {0,1}`, then `w₀ v₀ + w₁ v₁ = 0` contradicts `v₀ × v₁ ≠ 0`). Apply `geometric_hahn_banach_point_closed` (`hpop`) to obtain `p₀ : UnitSphere` with `∀ i, 0 < ⟪p₀, v i⟫`. Define the polar polygon `P* = ⋂_i {x | 0 ≤ ⟪v i, x⟫}`; `p₀` lies in its interior (`∃ δ > 0, openCap p₀ δ ⊆ P*`, so `0 < surfaceAreaMeasure.real P*`), and its vertices `u_i = inwardEdgeNormal (v i) (v (cycNext i))` form a `StrictlyConvexSphPoly` with interior angles `π - geoDist (v i) (v (cycNext i))` (`sphericalInteriorAngle_eq_pi_sub_normalGeoDist`). Fan-triangulating `P*` via `in_strictlyConvexSphPoly_iff_fan_cone` + `surfaceAreaMeasure_vertexSphericalTriangle_girard` yields:
+     $$0 < \text{Area}(P^*) = 2\pi - \sum_{i} \text{geoDist}(v_i, v_{\text{cycNext } i})$$
+5. **Face-Size Bounds & Rattler Containment (`activeMap_face_size_bounds`, `rattler_mem_unique_six_or_seven_face`)**:
+   - Since `π / 4 < tammes17` (`pi_div_four_lt_tammes17`) and every face edge has length `tammes17`, `L * (π / 4) < L * tammes17 < 2 * π` forces `L ≤ 7`. With `ear_no_rattler` / `triangle_no_rattler` / `convex_quad_no_rattler` / `convex_pentagon_no_rattler` from `ContactGeom.lean`, every rattler lies in a unique open `6`- or `7`-gon face of `activeMap`.
+
+### Unit C — New Module `TammesContactGraphs/GlobalOpt/Completeness.lean` (+ `scripts/run_screen` later)
+- Bundle `tammes17_m5_universal_baseline` (`∀` quantifier: `T(17) < arccos(3/5) < π/3`, `deg ≤ 5`).
+- Define `AdmissibleL17 (X_opt : Fin 17 → UnitSphere)` with explicit **Fallbacks 1–3**:
+  - **Proved Baseline**: `IsMinEdgeOptimal17 X_opt`, `9 ≤ n ≤ 17`, `k ≤ 8`, `3 ≤ deg v ≤ 5` on `activeVertices`, connected, 2-connected, 3-connected (`4 ≤ n`), planar `CombMap` with `eulerChar = 2`, all faces `StrictlyConvexSphPoly` with perimeter `< 2π` hence `3 ≤ m ≤ 7`, and every rattler strictly inside a unique `6`-gon or `7`-gon face (`0` in `3/4/5`-gons).
+  - **Fallback 1 (Heptagons)**: retain `m = 7` for ALL `n ∈ [9, 17]` unless excluded by a proved theorem.
+  - **Fallback 2 (Rattler capacities)**: retain all `(n, k)` up to proved `k ≤ 8` and `5`-gon `= 0` rule unless sharper `6`-gon/`k_max` bounds are proved.
+  - **Fallback 3 (Local patterns)**: **zero** local-pattern deletion unless proved on `X_opt`.
+- Prove `tammes17_m5_integrated_completeness : ∃ X_opt, IsMinEdgeOptimal17 X_opt ∧ AdmissibleL17 X_opt` and import `Attainment`, `ContactGeom`, `Normalization`, `CombinatorialMap`, `ConvexHullTriangulation`, `SphericalFaces`, `Completeness` cleanly.
+
+---
+
+## 5. Attempted Proof Paths, Abandoned Approaches & Lean 4.35 / Mathlib Pitfalls
+
+### Mathematical / Strategy Pivots
+1. **BANNED Triangle-Area Bound**: `Area(Δ) ≥ A₃(t_D)` for arbitrary side-`≥ t_D` spherical triangles was refuted (`0.20039 < 0.38262` at `(t_D, t_D, 100°)`); permanently banned per M5 governance.
+2. **`LeanGeodesy` `BVCert8` Coverage**: `Tammes18BV8.lean` certifies `N = 18`, not `N = 17`. Replaced (for `N = 17`) with 100% kernel-verified rational Delsarte deg-11 (`delsarte11_no_code_17`, `0` `native_decide`) + `cap_area_upper_bound_17` in `Attainment.lean`, already giving `π / 4 < tammes17 < π / 3`.
+3. **Naive Angle-Chasing Polygon Gluing vs Algebraic `cramer_triple_E3`**: Angle chasing failed to rule out wrap-around past the antipode when gluing two convex polygons on `S²`. Replaced by direct 3-step `cramer_triple_E3` positive linear combination on edge normals (needs zero hemisphere assumption).
+4. **`Fin 3` `% 3` Permutation vs `if-then-else`**: Defining `nextTriFun` / `prevTriFun` with `(d.side.1 + 1) % 3` broke `fin_cases s <;> rfl` in Lean 4.35 because `fin_cases` introduces `(fun i => i) ⟨k, _⟩`. Replaced with `if d.side = 0 then ...` + `fin_cases s <;> simp [...]`.
+
+### Concrete Lean 4.35 / Mathlib Gotchas Encountered
+1. `Mathlib.Analysis.Convex.Normed` does NOT exist in Mathlib 4.35 — import `Mathlib.Analysis.Normed.Module.HahnBanach` + `Mathlib.Analysis.InnerProductSpace.Dual`.
+2. `EuclideanSpace.inner_eq_star_dotProduct` + `cross_apply` leaves unreduced `Matrix.vecHead (Matrix.vecTail ...)`. Fix: use `sphericalCross_0/1/2` (`:= rfl`) and `inner_E3_eq`, then `fin_cases i <;> simp [...] <;> ring`.
+3. `real_inner_comm x y` rewrites `inner ℝ y x = inner ℝ x y` (right-to-left). Add directed helpers (`inner_sphericalCross_self_left'`, `inner_sphericalCross_self_right'`).
+4. `geometric_hahn_banach_point_closed` yields `f p_out < c < f x` for `x ∈ K` (note sign convention). Flip with `v := -((InnerProductSpace.toDual ℝ E3).symm f)` and `rw [InnerProductSpace.toDual_symm_apply]` (do NOT apply `toDual_symm_apply` to arguments).
+5. `openVertexSphericalTriangle` / `vertexSphericalTriangle` unfold to `openHemisphereTripleIntersection` / `hemisphereTripleIntersection`, and `normalizeUnitSphere` uses `‖w‖⁻¹ • w` (not `(1 / ‖w‖) • w`). Use `inv_pos.mpr` and `change ((0 < ... ∧ 0 < ...) ∧ 0 < ...) ↔ _`.
+6. `Set.mem_setOf_eq` is deprecated in Lean 4.35 — use `Set.mem_ofPred_eq`.
+7. `Finset.orderEmbOfFin_strictMono` does not exist — use `(...orderEmbOfFin ...).strictMono`.
+8. `Equiv.Perm.symm_apply_apply` does not exist — use `Equiv.symm_apply_apply`.
+9. `Finset.sum_subset (Finset.subset_univ S)` proves `∑ i ∈ S, f i = ∑ i, f i`; use `sum_inner` (not `inner_sum`) for left-argument sum linearity.
+10. `open Topology` is required for `𝓝` notation (`ConvexHullTriangulation.lean:33`).
+11. `sin_sum_triple_eq` requires `ring_nf` before rewriting `Real.cos x ^ 2 = 1 - Real.sin x ^ 2`, then `ring`.
+12. Inside `hullDart_inj_of_src_dst` (`ConvexHullTriangulation.lean:2192`), `let` + `change ...; rw [hsrc, hdst]` works cleanly where `set` + `dsimp` failed to expose `hullSrc`/`hullDst` redexes. Also remember to re-order quantifiers with `(fun c hc h1 h2 => hside1 c hc h2 h1)` when matching `facet_boundary_edge_char` against reversed twin edges.
+
+---
+
+## 6. Concrete Lean Type Signatures for Next Propositions
+
+All types below match exact declarations in `Attainment`, `ContactGeom`, `Normalization`, `CombinatorialMap`, and `ConvexHullTriangulation`:
+
+```lean
+-- === ConvexHullTriangulation.lean (Section 4b-2) ===
+
+lemma hullTriMap_rot_transitive {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    ∀ d₁ d₂ : HullDart q, hullSrc hq_inj d₁ = hullSrc hq_inj d₂ →
+      (hullRotPerm hq_inj hball).SameCycle d₁ d₂
+
+lemma hullTriMap_vertex_angle_sum_eq_two_pi {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) (v : Fin n) :
+    (∑ d ∈ Finset.univ.filter (fun d : HullDart q => hullSrc hq_inj d = v),
+      sphericalInteriorAngle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d))) =
+      2 * Real.pi
+
+noncomputable def hullTriMap {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    CombMap (Fin n) (HullDart q)
+
+lemma hullTriMap_faceCount_eq {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (hullTriMap hq_inj hball).faceCount = Fintype.card (HullTriangle q)
+
+lemma hullTriMap_isConnected {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (hullTriMap hq_inj hball).isConnected
+
+lemma hullTriMap_euler_eq_two {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (hullTriMap hq_inj hball).eulerChar = 2
+
+-- === SphericalFaces.lean (new module) ===
+
+lemma glue_strictlyConvexSphPoly {r s : ℕ} {a b : UnitSphere}
+    {p : Fin r → UnitSphere} {q : Fin s → UnitSphere}
+    -- with F₁ = [a, b, p₀..pᵣ₋₁], F₂ = [b, a, q₀..qₛ₋₁],
+    -- StrictlyConvexSphPoly F₁, StrictlyConvexSphPoly F₂, and both merged corners < π:
+    (h1 : StrictlyConvexSphPoly F₁) (h2 : StrictlyConvexSphPoly F₂)
+    (hc1 : 0 < inner ℝ (F₂_next_after_b).1 (sphericalCross (F₁_last).1 a.1))
+    (hc2 : 0 < inner ℝ (F₂_last).1 (sphericalCross b.1 (F₁_next_after_b).1)) :
+    StrictlyConvexSphPoly (mergedCycle a b p q)
+
+theorem exists_activeMap {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    ∃ (M : CombMap (activeVertices p uOpt17) D), -- for finite dart subtype D ⊆ HullDart q_act
+      M.isConnected ∧ M.eulerChar = 2 ∧
+      (∀ d : D, inner ℝ (p (M.src d).1).1 (p (M.src (M.inv d)).1).1 = uOpt17) ∧
+      (∀ d : D, StrictlyConvexSphPoly (faceCycle M d))
+
+theorem activeMap_three_connected {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p)
+    (M : ActiveContactMap p) : IsThreeConnected M
+
+theorem face_perimeter_lt_two_pi {L : ℕ} {v : Fin L → UnitSphere}
+    (hv : StrictlyConvexSphPoly v) :
+    (∑ i : Fin L, geoDist (v i) (v (cycNext i))) < 2 * Real.pi
+
+theorem activeMap_face_size_bounds {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p)
+    {L : ℕ} {v : Fin L → UnitSphere} (hface : IsActiveFace p v) :
+    3 ≤ L ∧ L ≤ 7
+
+theorem rattler_mem_unique_six_or_seven_face {p : Fin 17 → UnitSphere}
+    (hp : IsMinEdgeOptimal17 p) {r : Fin 17} (hr : r ∈ rattlerVertices p uOpt17) :
+    ∃! F : ActiveFace p, (F.len = 6 ∨ F.len = 7) ∧ (p r) ∈ OpenSphPoly F.verts
+
+-- === Completeness.lean (new module) ===
+
+theorem tammes17_m5_universal_baseline :
+    tammes17 < Real.arccos (3 / 5) ∧ Real.pi / 4 < tammes17 ∧ tammes17 < Real.pi / 3 ∧
+    (∀ (n : ℕ) (p : Fin n → UnitSphere) {u : ℝ},
+      0 < u → u < 1 → IsSphericalCode p u → ∀ i : Fin n, contactDeg p u i ≤ 5)
+
+def AdmissibleL17 (X_opt : Fin 17 → UnitSphere) : Prop
+
+theorem tammes17_m5_integrated_completeness :
+    ∃ X_opt : Fin 17 → UnitSphere, IsMinEdgeOptimal17 X_opt ∧ AdmissibleL17 X_opt
+```
+
+---
+
+## 7. Cumulative CPU Consumption & Shared-Cgroup Telemetry
+
+Locked slice: `app-tammes17research.slice` (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, watchdog cap `35400.0 s` `< 10.0 CPU-h = 36000 s`).
+
+- **Authoritative Stage 0 Cumulative Ledger** (`outputs/raw/stage0_cpu_ledger.json`, through `113` tracked runs as of `2026-12-08T05:15:54Z`):
+  - `BASELINE_PRIOR_CPU_SECONDS` (pre-ledger M1 Stage 0 + hardening regression): `907.120000 s` (`0.251978 h`)
+  - Tracked ledger delta (`113` runs): `3682.227602 s` (`1.022841 h`)
+  - **Total Cumulative Stage 0 CPU**: **`4589.347602 s` (`1.274818778 CPU-h`)**
+  - **Remaining Stage 0 Budget** (to `35400 s` watchdog / `36000 s` hard cap): **`30810.652 s` (`8.5585 CPU-h` to watchdog; `8.7252 CPU-h` to `10h` cap)**
+- **Live systemd Kernel Accounting** (`systemctl --user show app-tammes17research.slice`):
+  - `CPUUsageNSec`: `3812337952000 ns` (`3812.338 s` = `1.0590 CPU-h` within the slice since `stage0_small_run`)
+  - `MemoryPeak`: `8589934592 bytes` (`8.00 GiB` ceiling touched transiently during early M3 `lake exe cache get` `memory.max` events; **OOM detected = `false`**, zero `oom`/`oom_kill`/`oom_group_kill` across all `113` runs)
+- **Tracked Disk Footprint** (from `results/m5_handoff_axioms_m5_telemetry.json`): `2,139,134 bytes` (`outputs/raw`: `2,102,844`, `build`: `16,352`, `results`: `19,938`).
+
+### Milestone Telemetry Highlights
+
+| Milestone / Step | Telemetry File | Exit | Wall (s) | Run CPU (s) | Cumul. CPU (h) | Peak Mem (MiB) | OOM |
+|---|---|---|---|---|---|---|---|
+| M1 Stage 0 initial + hardening baseline | (`scripts/run_in_shared_cgroup.sh:123`) | `0` | — | `907.120` | `0.25198` | — | `false` |
+| M3 Lean full build (`lake build`) | `results/m3_lean_build_telemetry.json` | `0` | `23.93` | `51.873` | `0.38633` | `984.4` | `false` |
+| M1 Stage 0 regression suite (`unittest`) | `results/m1_stage0_regression_telemetry.json` | `0` | `5.22` | `4.026` | `0.39428` | `82.1` | `false` |
+| M4 Lean build (`taskset -c 0,1 lake build`) | `results/m4_lean_build_telemetry.json` | `0` | `22.72` | `21.663` | `0.83435` | `957.8` | `false` |
+| M4 Python certificate regression (`unittest`) | `results/m4_regression_telemetry.json` | `0` | `7.60` | `7.350` | `0.84164` | `113.7` | `false` |
+| M5 Handoff build (M3 + M4 + 5 M5 modules, `9093` jobs) | `results/m5_handoff_build_telemetry.json` | `0` | `46.10` | `58.859` | `1.26726` | `1658.3` | `false` |
+| M3 & M4 Axiom Audit (`scripts/Axioms.lean`) | `results/m5_handoff_axioms_m3m4_telemetry.json` | `0` | `43.95` | `18.759` | `1.27247` | `4242.4` | `false` |
+| M5 Axiom Audit (`scripts/AxiomsM5.lean`) | `results/m5_handoff_axioms_m5_telemetry.json` | `0` | `12.40` | `8.464` | **`1.27482`** | `510.2` | `false` |
+
+### Ledger Breakdown by Development Phase (`113` Runs)
+- **M3 Lean build & Mathlib cache**: `41` runs, `1105.287 s` (`0.3070 h`)
+- **M3/M4 SymPy & interval cross-checks**: `9` runs, `118.317 s` (`0.0329 h`)
+- **M4 Lean build & M1 regression checks**: `31` runs, `1509.581 s` (`0.4193 h`)
+- **M5 Lean development & handoff audits**: `32` runs, `949.043 s` (`0.2636 h`)
