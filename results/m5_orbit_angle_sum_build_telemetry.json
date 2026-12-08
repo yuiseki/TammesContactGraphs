@@ -1,0 +1,93 @@
+{
+  "timestamp_utc": "2026-12-08T06:17:19Z",
+  "slice_name": "app-tammes17research.slice",
+  "command": [
+    "taskset",
+    "-c",
+    "0,1",
+    "lake",
+    "build",
+    "TammesContactGraphs.GlobalOpt.ConvexHullTriangulation"
+  ],
+  "exit_code": 0,
+  "wall_seconds": 19.87555,
+  "usage_cpu_seconds": 33.983536,
+  "usage_cpu_hours": 0.009439871,
+  "slice_usage_cpu_seconds": 3897.907228,
+  "slice_usage_cpu_hours": 1.082752008,
+  "prior_cumulative_cpu_seconds": 4640.923245,
+  "new_cumulative_cpu_seconds": 4674.906781,
+  "new_cumulative_cpu_hours": 1.298585217,
+  "budget_seconds": 35400.0,
+  "budget_exceeded": false,
+  "oom_detected": false,
+  "scope": {
+    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice/run-r2899a7c6ad9841ecbe04ae7bb8c31a28.scope",
+    "memory_max_bytes": 8589934592,
+    "memory_swap_max": "0",
+    "cpu_max": "400000 100000",
+    "memory_peak_bytes": 907493376,
+    "memory_events": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0,
+      "sock_throttled": 0
+    },
+    "cpu_stat": {
+      "usage_usec": 33983536,
+      "user_usec": 31891856,
+      "system_usec": 2091679,
+      "nice_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nr_periods": 199,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "oom_detected": false
+  },
+  "shared_slice": {
+    "path": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-tammes17research.slice",
+    "memory_max_bytes": 8589934592,
+    "memory_swap_max": "0",
+    "cpu_max": "400000 100000",
+    "memory_peak_bytes": 8589934592,
+    "memory_events": {
+      "low": 0,
+      "high": 0,
+      "max": 4636,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0,
+      "sock_throttled": 0
+    },
+    "cpu_stat": {
+      "usage_usec": 3897907228,
+      "user_usec": 2898225713,
+      "system_usec": 999681515,
+      "nice_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nr_periods": 30011,
+      "nr_throttled": 515,
+      "throttled_usec": 292368926,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "oom_detected": false
+  },
+  "disk_usage": {
+    "directories_bytes": {
+      "outputs/raw": 2103550,
+      "build": 16352,
+      "results": 24963
+    },
+    "tracked_total_bytes": 2144865,
+    "filesystem_total_bytes": 3935732387840,
+    "filesystem_used_bytes": 2979630563328,
+    "filesystem_free_bytes": 756102115328
+  }
+}

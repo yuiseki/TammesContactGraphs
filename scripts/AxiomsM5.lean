@@ -240,3 +240,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.hullSrc_surj' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms hullSrc_surj
+
+/-- info: 'TammesContactGraphs.GlobalOpt.perm_orbit_pos_angle_sum_eq_mul_two_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms perm_orbit_pos_angle_sum_eq_mul_two_pi

@@ -2490,3 +2490,61 @@ lemma hullSrc_surj {n : ℕ} {q : Fin n → UnitSphere} (hq_inj : Function.Injec
   obtain ⟨k, hk⟩ := facetCycle_surj hq_inj hS hvS
   obtain ⟨d, -, hd_src, -⟩ := facet_boundary_dart_of_edge hq_inj hS k
   exact ⟨d, hd_src.trans hk⟩
+
+/-! ### Section 4b-2 (First Lemma): Modular Angle-Sum on Permutation Orbits -/
+
+/-- On any finite orbit `C` of a permutation `σ : Equiv.Perm D`, if `α d > 0` matches the
+forward angular step `φ (σ d) - φ d` modulo `2π` for every `d ∈ C`, then the sum `∑ d ∈ C, α d`
+is a positive integer multiple of `2π`. -/
+lemma perm_orbit_pos_angle_sum_eq_mul_two_pi {D : Type*} (σ : Equiv.Perm D) (d₀ : D)
+    {C : Finset D} (hC : ∀ d : D, d ∈ C ↔ σ.SameCycle d₀ d)
+    (φ α : D → ℝ)
+    (hα_pos : ∀ d ∈ C, 0 < α d)
+    (hstep : ∀ d ∈ C, ∃ m : ℤ, α d = φ (σ d) - φ d + (m : ℝ) * (2 * Real.pi)) :
+    ∃ k : ℕ, 1 ≤ k ∧ (∑ d ∈ C, α d) = (k : ℝ) * (2 * Real.pi) := by
+  classical
+  have hC_ne : C.Nonempty := ⟨d₀, (hC d₀).mpr (Equiv.Perm.SameCycle.refl σ d₀)⟩
+  have hC_inv : ∀ d ∈ C, σ d ∈ C := fun d hd =>
+    (hC (σ d)).mpr (((hC d).mp hd).trans (Equiv.Perm.sameCycle_apply_right.mpr Equiv.Perm.SameCycle.rfl))
+  let m : D → ℤ := fun d => if hd : d ∈ C then Classical.choose (hstep d hd) else 0
+  have hm : ∀ d ∈ C, α d = φ (σ d) - φ d + (m d : ℝ) * (2 * Real.pi) := by
+    intro d hd
+    have hmeq : m d = Classical.choose (hstep d hd) := by
+      dsimp only [m]
+      simp [hd]
+    rw [hmeq]
+    exact Classical.choose_spec (hstep d hd)
+  have himg_sub : C.image σ ⊆ C := by
+    intro y hy
+    rcases Finset.mem_image.mp hy with ⟨d, hd, rfl⟩
+    exact hC_inv d hd
+  have himg : C.image σ = C :=
+    Finset.eq_of_subset_of_card_le himg_sub (Finset.card_image_of_injective C σ.injective).ge
+  have hsum_rot : (∑ d ∈ C, φ (σ d)) = ∑ d ∈ C, φ d := by
+    calc
+      (∑ d ∈ C, φ (σ d)) = ∑ y ∈ C.image σ, φ y :=
+        (Finset.sum_image σ.injective.injOn).symm
+      _ = ∑ d ∈ C, φ d := by rw [himg]
+  let M : ℤ := ∑ d ∈ C, m d
+  have hsum_M : (∑ d ∈ C, α d) = (M : ℝ) * (2 * Real.pi) := by
+    calc
+      (∑ d ∈ C, α d)
+          = ∑ d ∈ C, (φ (σ d) - φ d + (m d : ℝ) * (2 * Real.pi)) :=
+              Finset.sum_congr rfl fun d hd => hm d hd
+      _ = (∑ d ∈ C, (φ (σ d) - φ d)) + ∑ d ∈ C, (m d : ℝ) * (2 * Real.pi) :=
+              Finset.sum_add_distrib
+      _ = (∑ d ∈ C, φ (σ d)) - (∑ d ∈ C, φ d) + (∑ d ∈ C, (m d : ℝ)) * (2 * Real.pi) := by
+              rw [Finset.sum_sub_distrib, ← Finset.sum_mul]
+      _ = (∑ d ∈ C, (m d : ℝ)) * (2 * Real.pi) := by
+              rw [hsum_rot, sub_self, zero_add]
+      _ = (M : ℝ) * (2 * Real.pi) := by
+              dsimp only [M]
+              push_cast
+              rfl
+  have hsum_pos : 0 < ∑ d ∈ C, α d := Finset.sum_pos hα_pos hC_ne
+  have hM_real_pos : (0 : ℝ) < (M : ℝ) := by
+    rw [hsum_M] at hsum_pos
+    exact pos_of_mul_pos_left hsum_pos (by positivity)
+  have hM_pos : (0 : ℤ) < M := by exact_mod_cast hM_real_pos
+  refine ⟨M.toNat, by omega, ?_⟩
+  rw [hsum_M, ← Int.cast_natCast, Int.toNat_of_nonneg hM_pos.le]
