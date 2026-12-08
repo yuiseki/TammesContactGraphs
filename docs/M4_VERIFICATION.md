@@ -1,14 +1,14 @@
 # Mission M4 Verification: Quantitative Local Optimality of Danzer's `N = 17` Configuration
 
 - **Mission**: `tammes-17-M4` (`LeanYuisekinLeftToSolve` mission hash `aec3f43a8173a26c74124dcbf300375a60e121493183b67243000a3d80277a82`, approved `READY` after OpenAI ChatGPT GPT-6.2 `APPROVE` verdict on 2026-12-08).
-- **Status**: **`machine-verified against the approved statement`** (Lean 4 `v4.35.0`, Mathlib `56a005855ea17e0b0958f73ec801ae140b0a1679`, read-only dependency [`LeanGeometricRigidity`](https://github.com/yuiseki/LeanGeometricRigidity) at `cc5d2284015b586c8db83a6e7b263e73eb2e56a4`). Independently written and compiled; awaiting independent external audit of the M4 Lean implementation.
+- **Status**: **`machine-verified against the approved statement`** and audited **`PASS`** by OpenAI ChatGPT (GPT-6.2) on 2026-12-08 (Lean 4 `v4.35.0`, Mathlib `56a005855ea17e0b0958f73ec801ae140b0a1679`, read-only dependency [`LeanGeometricRigidity`](https://github.com/yuiseki/LeanGeometricRigidity) at `cc5d2284015b586c8db83a6e7b263e73eb2e56a4`).
 - **Mathematical Scope Boundary**: M4 establishes quantitative **local** optimality (isolation modulo `SO(3)` / `O(3)` and `O(3) × S₁₇` = `SO(3) × S₁₇`) around Danzer's configuration `X_D` from M3. **M4 does NOT prove global optimality of `T(17)`** (which remains open until M5 + M6).
 
 ## Lean 4 Module Architecture
 
 - [`TammesContactGraphs/LocalOpt/SO3Slice.lean`](../TammesContactGraphs/LocalOpt/SO3Slice.lean):
   * Defines the four symmetry relations (`SameSO3`, `SameO3`, `SameSO3Perm`, `SameO3Perm`), ambient `L²` norm `l2Norm`, `cross3`, and the orthogonal rotation slice `orthSlice p := {u | ∑ i, p_i × u_i = 0}`.
-  * Reuses `GeometricRigidity.{Placement, IsSphericalCode, innerAt, innerRate}` (`inner_eq_innerAt`, `isSphericalCode_toPlacement_iff`; never importing `GeometricRigidity.Goal.*`).
+  * Reuses `GeometricRigidity.{Placement, IsSphericalCode, innerAt, innerRate}` (`inner_eq_innerAt`, `isSphericalCode_toPlacement_iff`; note that `LeanGeometricRigidity/Goal.lean` is transitively imported via `LeanGeometricRigidity.Algebra`, while none of the headline theorems depend on `sorryAx` or any declarations from `Goal.lean`).
   * Proves compactness of `SO(3)` and `O(3)` (`SO3Set_isCompact`, `O3Set_isCompact`), existence of L2 orbit minimizers (`exists_SO3_minimizer`, `exists_O3_minimizer`), `distSO3`, `distO3`, `O3Mat_det_eq_one_or_neg_one`, the Euler–Lagrange orthogonal slice theorem `SO3_minimizer_mem_slice`, tangent projection norm lower bound `tanProj_norm_ge` (`‖v‖_2 ≥ (√3 / 2) ‖u‖_2` for `‖u‖_2 ≤ 1`), and conservative contact quadratic remainder `contact_inner_quadratic_lower_bound`.
 - [`TammesContactGraphs/LocalOpt/Jamming.lean`](../TammesContactGraphs/LocalOpt/Jamming.lean):
   * Defines `sphRigidityRate` and `sphStressResidual` reusing `GeometricRigidity.{innerAt_add_smul, barRate}`.
@@ -48,7 +48,7 @@ All commands ran serially inside immutable `app-tammes17research.slice` (`Memory
 ./scripts/run_in_shared_cgroup.sh --telemetry-out results/m4_regression_telemetry.json -- python3 -m unittest discover -s tests -v
 ```
 
-- `lake build TammesContactGraphs`: `Build completed successfully (9062 jobs)`, exit code `0`, `0` errors, `0` warnings in `TammesContactGraphs/`. (Read-only external dependency `LeanGeometricRigidity/Goal.lean` prints upstream `sorry` replay warnings and is never imported.)
+- `lake build TammesContactGraphs`: `Build completed successfully (9062 jobs)`, exit code `0`, `0` errors, `0` warnings in `TammesContactGraphs/`. (Read-only external dependency `LeanGeometricRigidity/Goal.lean` is transitively imported via `LeanGeometricRigidity.Algebra` and prints upstream `sorry` replay warnings during build, while none of the `TammesContactGraphs` headline theorems depend on `sorryAx` or any declarations from `Goal.lean`, verified via `scripts/Axioms.lean`.)
 - `lake env lean scripts/Axioms.lean`: exit code `0`, `0` warnings; all 23 guarded theorems (10 M3 + 13 M4, including `SO3_minimizer_mem_slice`, `residual_soundness_jamming`, `exact_stress_jamming`, `quantitative_SO3_local_isolation`, `left_inverse_spectral_bound`, `danzer17_spectral_lower_bound`, `danzer17_sameO3Perm_iff_sameSO3Perm`, `danzer17_fixed_label_O3_not_SO3`, `danzer17_SO3_local_optimality`, `danzer17_O3_local_optimality`, `danzer17_gram_to_O3_ball`, `danzer17_gram_bridge_local_optimality`, `danzer17_m4_complete`) depend strictly on `[propext, Classical.choice, Quot.sound]` (zero `sorryAx`, zero `Lean.ofReduceBool`).
 - `python3 -m unittest discover -s tests -v`: **`Ran 18 tests in 7.073s OK`**, including [`tests/test_m4_certificates.py`](../tests/test_m4_certificates.py) covering positive constant checks, negative rejections (empty edge set, invalid `w_min ∈ {0, -1/10, 1, 3/2}`, unnormalized or sub-minimum weights, large residual `η ≥ w_min · c / √|E|`, rank-deficient matrix `A0`), and source hygiene.
 
