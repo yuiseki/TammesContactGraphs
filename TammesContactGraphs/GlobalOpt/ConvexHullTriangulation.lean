@@ -2548,3 +2548,71 @@ lemma perm_orbit_pos_angle_sum_eq_mul_two_pi {D : Type*} (σ : Equiv.Perm D) (d�
   have hM_pos : (0 : ℤ) < M := by exact_mod_cast hM_real_pos
   refine ⟨M.toNat, by omega, ?_⟩
   rw [hsum_M, ← Int.cast_natCast, Int.toNat_of_nonneg hM_pos.le]
+
+/-- Positive-direction open arc of angular length `α` starting at `φ` on the circle unwrapped to
+`[0, 2π)`. Boundary-crossing arcs (`φ + α > 2π`) wrap around `2π ≡ 0` as
+`(φ, 2π) ∪ [0, φ + α - 2π)`, correctly including `0`. -/
+noncomputable def openCircleArc (φ α : ℝ) : Set ℝ :=
+  if φ + α ≤ 2 * Real.pi then
+    Set.Ioo φ (φ + α)
+  else
+    Set.Ioo φ (2 * Real.pi) ∪ Set.Ico 0 (φ + α - 2 * Real.pi)
+
+/-- For finitely many pairwise disjoint positive-direction open arcs on the circle unwrapped to
+`[0, 2π)` (including arcs that wrap across `2π ≡ 0`), the sum of their angular lengths is at most
+`2π`. -/
+lemma sum_disjoint_openCircleArc_le_two_pi {ι : Type*} (S : Finset ι)
+    (φ α : ι → ℝ)
+    (hφ : ∀ i ∈ S, φ i ∈ Set.Ico (0 : ℝ) (2 * Real.pi))
+    (hα_nonneg : ∀ i ∈ S, 0 ≤ α i)
+    (hα_le : ∀ i ∈ S, α i ≤ 2 * Real.pi)
+    (hdisj : (S : Set ι).PairwiseDisjoint (fun i => openCircleArc (φ i) (α i))) :
+    (∑ i ∈ S, α i) ≤ 2 * Real.pi := by
+  have hmeas : ∀ i ∈ S, MeasurableSet (openCircleArc (φ i) (α i)) := by
+    intro i _
+    dsimp only [openCircleArc]
+    split_ifs
+    · exact measurableSet_Ioo
+    · exact measurableSet_Ioo.union measurableSet_Ico
+  have hsub : (⋃ i ∈ S, openCircleArc (φ i) (α i)) ⊆ Set.Ico (0 : ℝ) (2 * Real.pi) := by
+    refine Set.iUnion₂_subset fun i hi => ?_
+    have hφi := hφ i hi
+    have hαle := hα_le i hi
+    dsimp only [openCircleArc]
+    split_ifs with hwrap
+    · intro x hx
+      exact ⟨le_trans hφi.1 hx.1.le, lt_of_lt_of_le hx.2 hwrap⟩
+    · intro x hx
+      rcases hx with hx1 | hx2
+      · exact ⟨le_trans hφi.1 hx1.1.le, hx1.2⟩
+      · exact ⟨hx2.1, by linarith [hx2.2, hφi.2, hαle]⟩
+  have hvol : ∀ i ∈ S, volume (openCircleArc (φ i) (α i)) = ENNReal.ofReal (α i) := by
+    intro i hi
+    have hφi := hφ i hi
+    have hαle := hα_le i hi
+    dsimp only [openCircleArc]
+    split_ifs with hwrap
+    · rw [Real.volume_Ioo]
+      congr 1
+      ring
+    · have hdisj_pieces : Disjoint (Set.Ioo (φ i) (2 * Real.pi))
+          (Set.Ico (0 : ℝ) (φ i + α i - 2 * Real.pi)) := by
+        rw [Set.disjoint_left]
+        intro x hx1 hx2
+        linarith [hx1.1, hx2.2, hαle]
+      rw [measure_union hdisj_pieces measurableSet_Ico, Real.volume_Ioo, Real.volume_Ico,
+        ← ENNReal.ofReal_add (by linarith [hφi.2]) (by linarith [not_le.mp hwrap])]
+      congr 1
+      ring
+  have hle_enn : ENNReal.ofReal (∑ i ∈ S, α i) ≤ ENNReal.ofReal (2 * Real.pi) := by
+    calc
+      ENNReal.ofReal (∑ i ∈ S, α i)
+          = ∑ i ∈ S, ENNReal.ofReal (α i) := ENNReal.ofReal_sum_of_nonneg hα_nonneg
+      _ = ∑ i ∈ S, volume (openCircleArc (φ i) (α i)) :=
+          Finset.sum_congr rfl fun i hi => (hvol i hi).symm
+      _ = volume (⋃ i ∈ S, openCircleArc (φ i) (α i)) :=
+          (measure_biUnion_finset hdisj hmeas).symm
+      _ ≤ volume (Set.Ico (0 : ℝ) (2 * Real.pi)) := measure_mono hsub
+      _ = ENNReal.ofReal (2 * Real.pi) := by
+          rw [Real.volume_Ico, sub_zero]
+  exact (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp hle_enn
