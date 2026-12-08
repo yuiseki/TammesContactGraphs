@@ -256,3 +256,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.positiveSphericalTriangle_interiorAngle_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms positiveSphericalTriangle_interiorAngle_step
+
+/-- info: 'TammesContactGraphs.GlobalOpt.openCircleArc_nudge_mem_openVertexSphericalTriangle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms openCircleArc_nudge_mem_openVertexSphericalTriangle

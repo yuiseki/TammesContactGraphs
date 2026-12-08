@@ -2795,3 +2795,188 @@ lemma positiveSphericalTriangle_interiorAngle_step {a b c : UnitSphere}
     rw [Real.cos_sub, ← hcos, ← hsin, ← sq, ← sq, add_comm, Real.sin_sq_add_cos_sq]
   obtain ⟨m, hm⟩ := (Real.cos_eq_one_iff (α - (φ_c - φ_b))).mp hcos_diff
   exact ⟨hα_pos, hα_lt_pi, m, by linarith⟩
+
+/-- For a positively oriented spherical triangle `IsPositiveSphericalTriangle a b c`, a
+right-handed orthonormal tangent frame `(e₁, e₂)` at `a`, and any angle
+`θ ∈ openCircleArc φ_b (sphericalInteriorAngle a b c)`, there exists a uniform threshold `ε₀ > 0`
+such that for every `0 < ε < ε₀`, `normalizeUnitSphere (a.1 + ε • (cos θ • e₁ + sin θ • e₂))`
+lies strictly inside `openVertexSphericalTriangle a b c ht`. -/
+lemma openCircleArc_nudge_mem_openVertexSphericalTriangle {a b c : UnitSphere}
+    (ht : IsPositiveSphericalTriangle a b c)
+    {e₁ e₂ : Danzer17.E3}
+    (he1_norm : ‖e₁‖ = 1) (he2_norm : ‖e₂‖ = 1)
+    (ha_e1 : inner ℝ a.1 e₁ = 0) (ha_e2 : inner ℝ a.1 e₂ = 0) (he1_e2 : inner ℝ e₁ e₂ = 0)
+    (hcross_e12 : sphericalCross e₁ e₂ = a.1)
+    (hproj : ∀ y z : Danzer17.E3,
+      inner ℝ y e₁ * inner ℝ z e₁ + inner ℝ y e₂ * inner ℝ z e₂ =
+        inner ℝ y z - inner ℝ a.1 y * inner ℝ a.1 z)
+    {φ_b θ : ℝ}
+    (hφb_mem : φ_b ∈ Set.Ico (0 : ℝ) (2 * Real.pi))
+    (hφb_cos : Real.cos φ_b = inner ℝ b.1 e₁ / ‖sphericalTangent a b‖)
+    (hφb_sin : Real.sin φ_b = inner ℝ b.1 e₂ / ‖sphericalTangent a b‖)
+    (hθ : θ ∈ openCircleArc φ_b (sphericalInteriorAngle a b c)) :
+    ∃ ε₀ : ℝ, 0 < ε₀ ∧ ∀ ε : ℝ, 0 < ε → ε < ε₀ →
+      ∃ h : a.1 + ε • (Real.cos θ • e₁ + Real.sin θ • e₂) ≠ 0,
+        normalizeUnitSphere (a.1 + ε • (Real.cos θ • e₁ + Real.sin θ • e₂)) h ∈
+          openVertexSphericalTriangle a b c ht := by
+  let α : ℝ := sphericalInteriorAngle a b c
+  let w : Danzer17.E3 := Real.cos θ • e₁ + Real.sin θ • e₂
+  have htb_sq : ‖sphericalTangent a b‖ ^ 2 = ‖sphericalCross a.1 b.1‖ ^ 2 := by
+    rw [norm_sq_sphericalTangent, norm_sq_sphericalCross, a.2, b.2]
+    ring
+  have htb_pos : 0 < ‖sphericalTangent a b‖ := by
+    have hsq : 0 < ‖sphericalTangent a b‖ ^ 2 := by
+      rw [htb_sq]
+      exact pow_pos (norm_pos_iff.mpr ht.2.1) 2
+    by_contra hle
+    push Not at hle
+    have h0 : ‖sphericalTangent a b‖ = 0 := le_antisymm hle (norm_nonneg _)
+    rw [h0, zero_pow (by decide)] at hsq
+    exact lt_irrefl 0 hsq
+  have htc_sq : ‖sphericalTangent a c‖ ^ 2 = ‖sphericalCross c.1 a.1‖ ^ 2 := by
+    rw [norm_sq_sphericalTangent, norm_sq_sphericalCross, c.2, a.2, real_inner_comm a.1 c.1]
+    ring
+  have htc_pos : 0 < ‖sphericalTangent a c‖ := by
+    have hsq : 0 < ‖sphericalTangent a c‖ ^ 2 := by
+      rw [htc_sq]
+      exact pow_pos (norm_pos_iff.mpr ht.2.2.2) 2
+    by_contra hle
+    push Not at hle
+    have h0 : ‖sphericalTangent a c‖ = 0 := le_antisymm hle (norm_nonneg _)
+    rw [h0, zero_pow (by decide)] at hsq
+    exact lt_irrefl 0 hsq
+  have htc_unit :
+      (inner ℝ c.1 e₁ / ‖sphericalTangent a c‖) ^ 2 +
+        (inner ℝ c.1 e₂ / ‖sphericalTangent a c‖) ^ 2 = 1 := by
+    have hcc := hproj c.1 c.1
+    have hc_norm : inner ℝ c.1 c.1 = 1 := by
+      rw [real_inner_self_eq_norm_sq, c.2]; norm_num
+    have hnum : inner ℝ c.1 e₁ ^ 2 + inner ℝ c.1 e₂ ^ 2 = ‖sphericalTangent a c‖ ^ 2 := by
+      rw [norm_sq_sphericalTangent]
+      linarith only [hcc, hc_norm]
+    have hne : ‖sphericalTangent a c‖ ^ 2 ≠ 0 := (pow_pos htc_pos 2).ne'
+    rw [div_pow, div_pow, ← add_div, hnum, div_self hne]
+  obtain ⟨φ_c, -, hφc_cos, hφc_sin⟩ := exists_polarAngle_of_sq_add_sq_eq_one htc_unit
+  obtain ⟨hα_pos, hα_lt_pi, m, hm⟩ :=
+    positiveSphericalTriangle_interiorAngle_step ht hcross_e12 hproj
+      hφb_cos hφb_sin hφc_cos hφc_sin
+  change 0 < α at hα_pos
+  change α < Real.pi at hα_lt_pi
+  change α = φ_c - φ_b + (m : ℝ) * (2 * Real.pi) at hm
+  have ht_step : ∃ t : ℝ, 0 < t ∧ t < α ∧ ∃ j : ℤ, θ - φ_b = t + (j : ℝ) * (2 * Real.pi) := by
+    change θ ∈ openCircleArc φ_b α at hθ
+    dsimp only [openCircleArc] at hθ
+    split_ifs at hθ with hwrap
+    · refine ⟨θ - φ_b, by linarith only [hθ.1], by linarith only [hθ.2], 0, by simp⟩
+    · rcases hθ with h1 | h2
+      · refine ⟨θ - φ_b, by linarith only [h1.1], by linarith only [h1.2, not_le.mp hwrap],
+          0, by simp⟩
+      · refine ⟨θ - φ_b + 2 * Real.pi, by linarith only [h2.1, hφb_mem.2],
+          by linarith only [h2.2], -1, by push_cast; ring⟩
+  obtain ⟨t, ht_pos, ht_lt, j, hj⟩ := ht_step
+  have hsin_tb : 0 < Real.sin (θ - φ_b) := by
+    rw [hj, Real.sin_add_int_mul_two_pi]
+    exact Real.sin_pos_of_pos_of_lt_pi ht_pos (ht_lt.trans hα_lt_pi)
+  have hct_eq : φ_c - θ = (α - t) + ((-m - j : ℤ) : ℝ) * (2 * Real.pi) := by
+    push_cast
+    linarith only [hm, hj]
+  have hsin_ct : 0 < Real.sin (φ_c - θ) := by
+    rw [hct_eq, Real.sin_add_int_mul_two_pi]
+    exact Real.sin_pos_of_pos_of_lt_pi (by linarith only [ht_lt]) (by linarith only [ht_pos, hα_lt_pi])
+  have he1_sq : inner ℝ e₁ e₁ = 1 := by rw [real_inner_self_eq_norm_sq, he1_norm]; norm_num
+  have he2_sq : inner ℝ e₂ e₂ = 1 := by rw [real_inner_self_eq_norm_sq, he2_norm]; norm_num
+  have he2_e1 : inner ℝ e₂ e₁ = 0 := by rw [real_inner_comm, he1_e2]
+  have hw_e1 : inner ℝ w e₁ = Real.cos θ := by
+    dsimp only [w]
+    rw [inner_add_left, real_inner_smul_left, real_inner_smul_left, he1_sq, he2_e1]
+    ring
+  have hw_e2 : inner ℝ w e₂ = Real.sin θ := by
+    dsimp only [w]
+    rw [inner_add_left, real_inner_smul_left, real_inner_smul_left, he1_e2, he2_sq]
+    ring
+  have ha_w : inner ℝ a.1 w = 0 := by
+    dsimp only [w]
+    rw [inner_add_right, real_inner_smul_right, real_inner_smul_right, ha_e1, ha_e2]
+    ring
+  have hw_sq : inner ℝ w w = 1 := by
+    change inner ℝ w (Real.cos θ • e₁ + Real.sin θ • e₂) = 1
+    rw [inner_add_right, real_inner_smul_right, real_inner_smul_right, hw_e1, hw_e2,
+      ← sq, ← sq, add_comm, Real.sin_sq_add_cos_sq]
+  have hav_ne : ∀ ε : ℝ, a.1 + ε • w ≠ 0 := by
+    intro ε h0
+    have hsq : inner ℝ (a.1 + ε • w) (a.1 + ε • w) = 1 + ε ^ 2 := by
+      have ha_sq : inner ℝ a.1 a.1 = 1 := by rw [real_inner_self_eq_norm_sq, a.2]; norm_num
+      simp only [inner_add_left, inner_add_right, real_inner_smul_left, real_inner_smul_right]
+      rw [ha_sq, hw_sq, real_inner_comm a.1 w, ha_w]
+      ring
+    have hpos : 0 < 1 + ε ^ 2 := add_pos_of_pos_of_nonneg one_pos (sq_nonneg ε)
+    rw [h0, inner_zero_left] at hsq
+    exact hpos.ne' hsq.symm
+  have hb_e1 : inner ℝ b.1 e₁ = ‖sphericalTangent a b‖ * Real.cos φ_b := by
+    rw [hφb_cos, mul_div_cancel₀ _ htb_pos.ne']
+  have hb_e2 : inner ℝ b.1 e₂ = ‖sphericalTangent a b‖ * Real.sin φ_b := by
+    rw [hφb_sin, mul_div_cancel₀ _ htb_pos.ne']
+  have hc_e1 : inner ℝ c.1 e₁ = ‖sphericalTangent a c‖ * Real.cos φ_c := by
+    rw [hφc_cos, mul_div_cancel₀ _ htc_pos.ne']
+  have hc_e2 : inner ℝ c.1 e₂ = ‖sphericalTangent a c‖ * Real.sin φ_c := by
+    rw [hφc_sin, mul_div_cancel₀ _ htc_pos.ne']
+  have hw_ab_eq : inner ℝ w (sphericalCross a.1 b.1) =
+      ‖sphericalTangent a b‖ * Real.sin (θ - φ_b) := by
+    calc
+      inner ℝ w (sphericalCross a.1 b.1)
+          = inner ℝ a.1 (sphericalCross b.1 w) := (inner_sphericalCross_triple' a.1 b.1 w).symm
+      _ = inner ℝ (sphericalCross b.1 w) (sphericalCross e₁ e₂) := by
+          rw [← hcross_e12, real_inner_comm]
+      _ = inner ℝ b.1 e₁ * inner ℝ w e₂ - inner ℝ b.1 e₂ * inner ℝ w e₁ :=
+          inner_sphericalCross_E3 b.1 w e₁ e₂
+      _ = ‖sphericalTangent a b‖ * Real.sin (θ - φ_b) := by
+          rw [hb_e1, hb_e2, hw_e1, hw_e2, Real.sin_sub]
+          ring
+  have hw_ab : 0 < inner ℝ w (sphericalCross a.1 b.1) := by
+    rw [hw_ab_eq]
+    exact mul_pos htb_pos hsin_tb
+  have hw_ca_eq : inner ℝ w (sphericalCross c.1 a.1) =
+      ‖sphericalTangent a c‖ * Real.sin (φ_c - θ) := by
+    calc
+      inner ℝ w (sphericalCross c.1 a.1)
+          = inner ℝ a.1 (sphericalCross w c.1) := (inner_sphericalCross_triple a.1 w c.1).symm
+      _ = inner ℝ (sphericalCross w c.1) (sphericalCross e₁ e₂) := by
+          rw [← hcross_e12, real_inner_comm]
+      _ = inner ℝ w e₁ * inner ℝ c.1 e₂ - inner ℝ w e₂ * inner ℝ c.1 e₁ :=
+          inner_sphericalCross_E3 w c.1 e₁ e₂
+      _ = ‖sphericalTangent a c‖ * Real.sin (φ_c - θ) := by
+          rw [hc_e1, hc_e2, hw_e1, hw_e2, Real.sin_sub]
+          ring
+  have hw_ca : 0 < inner ℝ w (sphericalCross c.1 a.1) := by
+    rw [hw_ca_eq]
+    exact mul_pos htc_pos hsin_ct
+  let D : ℝ := inner ℝ a.1 (sphericalCross b.1 c.1)
+  let M : ℝ := |inner ℝ w (sphericalCross b.1 c.1)| + 1
+  have hD_pos : 0 < D := ht.1
+  have hM_pos : 0 < M := by positivity
+  refine ⟨D / M, div_pos hD_pos hM_pos, fun ε hε_pos hε_lt => ?_⟩
+  refine ⟨hav_ne ε, ?_⟩
+  rw [mem_openVertexSphericalTriangle_iff ht]
+  have hnorm_inv_pos : 0 < ‖a.1 + ε • w‖⁻¹ := inv_pos.mpr (norm_pos_iff.mpr (hav_ne ε))
+  have hscale : ∀ u : Danzer17.E3, 0 < inner ℝ (a.1 + ε • w) u →
+      0 < inner ℝ (normalizeUnitSphere (a.1 + ε • w) (hav_ne ε)).1 u := by
+    intro u hu
+    change 0 < inner ℝ (‖a.1 + ε • w‖⁻¹ • (a.1 + ε • w)) u
+    rw [real_inner_smul_left]
+    exact mul_pos hnorm_inv_pos hu
+  refine ⟨hscale _ ?_, hscale _ ?_, hscale _ ?_⟩
+  · rw [inner_add_left, real_inner_smul_left, inner_sphericalCross_self_left, zero_add]
+    exact mul_pos hε_pos hw_ab
+  · rw [inner_add_left, real_inner_smul_left]
+    have hεM : ε * M < D := (lt_div_iff₀ hM_pos).mp hε_lt
+    have habs : -(ε * |inner ℝ w (sphericalCross b.1 c.1)|) ≤
+        ε * inner ℝ w (sphericalCross b.1 c.1) := by
+      simpa [mul_neg] using mul_le_mul_of_nonneg_left
+        (neg_abs_le (inner ℝ w (sphericalCross b.1 c.1))) hε_pos.le
+    have hlt_M : |inner ℝ w (sphericalCross b.1 c.1)| < M := lt_add_one _
+    have hεabs : ε * |inner ℝ w (sphericalCross b.1 c.1)| < D :=
+      lt_trans (mul_lt_mul_of_pos_left hlt_M hε_pos) hεM
+    change ε * |inner ℝ w (sphericalCross b.1 c.1)| < inner ℝ a.1 (sphericalCross b.1 c.1) at hεabs
+    linarith only [habs, hεabs]
+  · rw [inner_add_left, real_inner_smul_left, inner_sphericalCross_self_right, zero_add]
+    exact mul_pos hε_pos hw_ca
