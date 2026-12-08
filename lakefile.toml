@@ -14,6 +14,11 @@ git = "https://github.com/yuiseki/LeanGeometricRigidity.git"
 rev = "cc5d2284015b586c8db83a6e7b263e73eb2e56a4"
 
 [[require]]
+name = "lean-geodesy"
+git = "https://github.com/yuiseki/LeanGeodesy.git"
+rev = "65757cdeb5b1a4ac9f8c87bd4b745f13c8d558fc"
+
+[[require]]
 name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.35.0"
