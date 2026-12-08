@@ -264,3 +264,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.hullDart_openCircleArc_pairwiseDisjoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms hullDart_openCircleArc_pairwiseDisjoint
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_tangent_polarAngle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_tangent_polarAngle

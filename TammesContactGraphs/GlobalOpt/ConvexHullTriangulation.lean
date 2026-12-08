@@ -3069,3 +3069,39 @@ lemma hullDart_openCircleArc_pairwiseDisjoint {n : ℕ} {q : Fin n → UnitSpher
       | exact absurd hsrc_eq hdist.2.2
       | exact absurd hsrc_eq hdist.2.1.symm
   exact hne (HullDart.ext htri_eq hsides)
+
+/-- For any non-degenerate spherical direction `sphericalCross a.1 b.1 ≠ 0` and an orthonormal
+tangent frame `(e₁, e₂)` at `a` satisfying the projection identity `hproj`, there exists a polar
+angle `φ ∈ [0, 2π)` whose cosine and sine match the unit tangent coordinates
+`inner ℝ b.1 eᵢ / ‖sphericalTangent a b‖` used by `hullDart_openCircleArc_pairwiseDisjoint`. -/
+lemma exists_tangent_polarAngle {a b : UnitSphere}
+    (hab : sphericalCross a.1 b.1 ≠ 0)
+    {e₁ e₂ : Danzer17.E3}
+    (hproj : ∀ y z : Danzer17.E3,
+      inner ℝ y e₁ * inner ℝ z e₁ + inner ℝ y e₂ * inner ℝ z e₂ =
+        inner ℝ y z - inner ℝ a.1 y * inner ℝ a.1 z) :
+    ∃ φ ∈ Set.Ico (0 : ℝ) (2 * Real.pi),
+      Real.cos φ = inner ℝ b.1 e₁ / ‖sphericalTangent a b‖ ∧
+      Real.sin φ = inner ℝ b.1 e₂ / ‖sphericalTangent a b‖ := by
+  have hsq : ‖sphericalTangent a b‖ ^ 2 = ‖sphericalCross a.1 b.1‖ ^ 2 := by
+    rw [norm_sq_sphericalTangent, norm_sq_sphericalCross, a.2, b.2]
+    ring
+  have hne : ‖sphericalTangent a b‖ ^ 2 ≠ 0 := by
+    rw [hsq]
+    exact (pow_pos (norm_pos_iff.mpr hab) 2).ne'
+  have hbb := hproj b.1 b.1
+  have hb_norm : inner ℝ b.1 b.1 = 1 := by
+    rw [real_inner_self_eq_norm_sq, b.2]
+    norm_num
+  have hnum : inner ℝ b.1 e₁ ^ 2 + inner ℝ b.1 e₂ ^ 2 = ‖sphericalTangent a b‖ ^ 2 := by
+    rw [norm_sq_sphericalTangent]
+    calc
+      inner ℝ b.1 e₁ ^ 2 + inner ℝ b.1 e₂ ^ 2
+          = inner ℝ b.1 e₁ * inner ℝ b.1 e₁ + inner ℝ b.1 e₂ * inner ℝ b.1 e₂ := by ring
+      _ = inner ℝ b.1 b.1 - inner ℝ a.1 b.1 * inner ℝ a.1 b.1 := hbb
+      _ = 1 - inner ℝ a.1 b.1 ^ 2 := by rw [hb_norm]; ring
+  have hunit :
+      (inner ℝ b.1 e₁ / ‖sphericalTangent a b‖) ^ 2 +
+        (inner ℝ b.1 e₂ / ‖sphericalTangent a b‖) ^ 2 = 1 := by
+    rw [div_pow, div_pow, ← add_div, hnum, div_self hne]
+  exact exists_polarAngle_of_sq_add_sq_eq_one hunit
