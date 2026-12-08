@@ -2699,3 +2699,99 @@ theorem perm_single_orbit_and_angle_sum_eq_two_pi {D : Type*} (σ : Equiv.Perm D
     linarith
   refine ⟨fun d₁ hd₁ d₂ hd₂ => ?_, hsum_S_eq⟩
   exact ((hC_iff d₁).mp (hS_sub_C hd₁)).symm.trans ((hC_iff d₂).mp (hS_sub_C hd₂))
+
+/-- For a positively oriented spherical triangle `IsPositiveSphericalTriangle a b c` and a
+right-handed tangent frame `(e₁, e₂)` at `a` (as given by `exists_rightHanded_tangent_frame a`),
+if `φ_b, φ_c` are polar angles of the unit tangent directions toward `b, c` (as given by
+`exists_polarAngle_of_sq_add_sq_eq_one`), then `α = sphericalInteriorAngle a b c` satisfies
+`0 < α < π` and `∃ m : ℤ, α = φ_c - φ_b + (m : ℝ) * (2 * Real.pi)`. -/
+lemma positiveSphericalTriangle_interiorAngle_step {a b c : UnitSphere}
+    (ht : IsPositiveSphericalTriangle a b c)
+    {e₁ e₂ : Danzer17.E3}
+    (hcross_e12 : sphericalCross e₁ e₂ = a.1)
+    (hproj : ∀ y z : Danzer17.E3,
+      inner ℝ y e₁ * inner ℝ z e₁ + inner ℝ y e₂ * inner ℝ z e₂ =
+        inner ℝ y z - inner ℝ a.1 y * inner ℝ a.1 z)
+    {φ_b φ_c : ℝ}
+    (hφb_cos : Real.cos φ_b = inner ℝ b.1 e₁ / ‖sphericalTangent a b‖)
+    (hφb_sin : Real.sin φ_b = inner ℝ b.1 e₂ / ‖sphericalTangent a b‖)
+    (hφc_cos : Real.cos φ_c = inner ℝ c.1 e₁ / ‖sphericalTangent a c‖)
+    (hφc_sin : Real.sin φ_c = inner ℝ c.1 e₂ / ‖sphericalTangent a c‖) :
+    0 < sphericalInteriorAngle a b c ∧ sphericalInteriorAngle a b c < Real.pi ∧
+      ∃ m : ℤ, sphericalInteriorAngle a b c = φ_c - φ_b + (m : ℝ) * (2 * Real.pi) := by
+  let α : ℝ := sphericalInteriorAngle a b c
+  have htb_sq : ‖sphericalTangent a b‖ ^ 2 = ‖sphericalCross a.1 b.1‖ ^ 2 := by
+    rw [norm_sq_sphericalTangent, norm_sq_sphericalCross, a.2, b.2]
+    ring
+  have htb_pos : 0 < ‖sphericalTangent a b‖ := by
+    have hsq : 0 < ‖sphericalTangent a b‖ ^ 2 := by
+      rw [htb_sq]
+      exact pow_pos (norm_pos_iff.mpr ht.2.1) 2
+    nlinarith [norm_nonneg (sphericalTangent a b)]
+  have htc_sq : ‖sphericalTangent a c‖ ^ 2 = ‖sphericalCross c.1 a.1‖ ^ 2 := by
+    rw [norm_sq_sphericalTangent, norm_sq_sphericalCross, c.2, a.2, real_inner_comm a.1 c.1]
+    ring
+  have htc_pos : 0 < ‖sphericalTangent a c‖ := by
+    have hsq : 0 < ‖sphericalTangent a c‖ ^ 2 := by
+      rw [htc_sq]
+      exact pow_pos (norm_pos_iff.mpr ht.2.2.2) 2
+    nlinarith [norm_nonneg (sphericalTangent a c)]
+  have hcos : Real.cos (φ_c - φ_b) = Real.cos α := by
+    rw [Real.cos_sub, hφc_cos, hφb_cos, hφc_sin, hφb_sin]
+    have hnum :
+        inner ℝ c.1 e₁ / ‖sphericalTangent a c‖ * (inner ℝ b.1 e₁ / ‖sphericalTangent a b‖) +
+          inner ℝ c.1 e₂ / ‖sphericalTangent a c‖ * (inner ℝ b.1 e₂ / ‖sphericalTangent a b‖) =
+        (inner ℝ b.1 e₁ * inner ℝ c.1 e₁ + inner ℝ b.1 e₂ * inner ℝ c.1 e₂) /
+          (‖sphericalTangent a b‖ * ‖sphericalTangent a c‖) := by
+      ring
+    rw [hnum, hproj b.1 c.1, ← inner_sphericalTangent_eq a b c]
+    dsimp only [α]
+    unfold sphericalInteriorAngle
+    rw [InnerProductGeometry.cos_angle]
+  have hsin_eq :
+      Real.sin (φ_c - φ_b) =
+        inner ℝ a.1 (sphericalCross b.1 c.1) /
+          (‖sphericalTangent a b‖ * ‖sphericalTangent a c‖) := by
+    rw [Real.sin_sub, hφc_sin, hφb_cos, hφc_cos, hφb_sin]
+    have hnum :
+        inner ℝ c.1 e₂ / ‖sphericalTangent a c‖ * (inner ℝ b.1 e₁ / ‖sphericalTangent a b‖) -
+          inner ℝ c.1 e₁ / ‖sphericalTangent a c‖ * (inner ℝ b.1 e₂ / ‖sphericalTangent a b‖) =
+        (inner ℝ b.1 e₁ * inner ℝ c.1 e₂ - inner ℝ b.1 e₂ * inner ℝ c.1 e₁) /
+          (‖sphericalTangent a b‖ * ‖sphericalTangent a c‖) := by
+      ring
+    rw [hnum, ← inner_sphericalCross_E3 b.1 c.1 e₁ e₂, hcross_e12, real_inner_comm]
+  have hsin_pos : 0 < Real.sin (φ_c - φ_b) := by
+    rw [hsin_eq]
+    exact div_pos ht.1 (mul_pos htb_pos htc_pos)
+  have hα_nonneg : 0 ≤ α := InnerProductGeometry.angle_nonneg _ _
+  have hα_le_pi : α ≤ Real.pi := InnerProductGeometry.angle_le_pi _ _
+  have hα_pos : 0 < α := by
+    refine lt_of_le_of_ne hα_nonneg ?_
+    intro h0
+    have hc1 : Real.cos (φ_c - φ_b) = 1 := by
+      rw [hcos, ← h0, Real.cos_zero]
+    have hsq := Real.sin_sq_add_cos_sq (φ_c - φ_b)
+    rw [hc1] at hsq
+    nlinarith [hsin_pos]
+  have hα_lt_pi : α < Real.pi := by
+    refine lt_of_le_of_ne hα_le_pi ?_
+    intro hpi
+    have hcm1 : Real.cos (φ_c - φ_b) = -1 := by
+      rw [hcos, hpi, Real.cos_pi]
+    have hsq := Real.sin_sq_add_cos_sq (φ_c - φ_b)
+    rw [hcm1] at hsq
+    nlinarith [hsin_pos]
+  have hsin_α_pos : 0 < Real.sin α := Real.sin_pos_of_pos_of_lt_pi hα_pos hα_lt_pi
+  have hsin : Real.sin (φ_c - φ_b) = Real.sin α := by
+    have h1 := Real.sin_sq_add_cos_sq (φ_c - φ_b)
+    have h2 := Real.sin_sq_add_cos_sq α
+    rw [hcos] at h1
+    have hprod : (Real.sin (φ_c - φ_b) - Real.sin α) * (Real.sin (φ_c - φ_b) + Real.sin α) = 0 := by
+      nlinarith
+    rcases mul_eq_zero.mp hprod with hsub | hadd
+    · linarith
+    · linarith
+  have hcos_diff : Real.cos (α - (φ_c - φ_b)) = 1 := by
+    rw [Real.cos_sub, ← hcos, ← hsin, ← sq, ← sq, add_comm, Real.sin_sq_add_cos_sq]
+  obtain ⟨m, hm⟩ := (Real.cos_eq_one_iff (α - (φ_c - φ_b))).mp hcos_diff
+  exact ⟨hα_pos, hα_lt_pi, m, by linarith⟩

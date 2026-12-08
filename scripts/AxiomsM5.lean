@@ -252,3 +252,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.perm_single_orbit_and_angle_sum_eq_two_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms perm_single_orbit_and_angle_sum_eq_two_pi
+
+/-- info: 'TammesContactGraphs.GlobalOpt.positiveSphericalTriangle_interiorAngle_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms positiveSphericalTriangle_interiorAngle_step
