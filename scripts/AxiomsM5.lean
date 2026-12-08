@@ -248,3 +248,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.sum_disjoint_openCircleArc_le_two_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms sum_disjoint_openCircleArc_le_two_pi
+
+/-- info: 'TammesContactGraphs.GlobalOpt.perm_single_orbit_and_angle_sum_eq_two_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms perm_single_orbit_and_angle_sum_eq_two_pi

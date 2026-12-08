@@ -2616,3 +2616,86 @@ lemma sum_disjoint_openCircleArc_le_two_pi {ι : Type*} (S : Finset ι)
       _ = ENNReal.ofReal (2 * Real.pi) := by
           rw [Real.volume_Ico, sub_zero]
   exact (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp hle_enn
+
+/-- Combining `perm_orbit_pos_angle_sum_eq_mul_two_pi` and `sum_disjoint_openCircleArc_le_two_pi`:
+on any finite nonempty `σ`-invariant set `S : Finset D`, if positive forward angular steps `α`
+agree with `φ (σ d) - φ d` modulo `2π` and the open circle arcs `openCircleArc (φ d) (α d)`
+are pairwise disjoint, then `σ` acts as a single cycle on `S` and `∑ d ∈ S, α d = 2 * Real.pi`. -/
+theorem perm_single_orbit_and_angle_sum_eq_two_pi {D : Type*} (σ : Equiv.Perm D)
+    {S : Finset D} (hS_ne : S.Nonempty) (hS_inv : ∀ d ∈ S, σ d ∈ S)
+    (φ α : D → ℝ)
+    (hφ : ∀ d ∈ S, φ d ∈ Set.Ico (0 : ℝ) (2 * Real.pi))
+    (hα_pos : ∀ d ∈ S, 0 < α d)
+    (hα_le : ∀ d ∈ S, α d ≤ 2 * Real.pi)
+    (hstep : ∀ d ∈ S, ∃ m : ℤ, α d = φ (σ d) - φ d + (m : ℝ) * (2 * Real.pi))
+    (hdisj : (S : Set D).PairwiseDisjoint (fun d => openCircleArc (φ d) (α d))) :
+    (∀ d₁ ∈ S, ∀ d₂ ∈ S, σ.SameCycle d₁ d₂) ∧ (∑ d ∈ S, α d) = 2 * Real.pi := by
+  classical
+  obtain ⟨d₀, hd₀⟩ := hS_ne
+  have himg_sub : S.image σ ⊆ S := by
+    intro y hy
+    rcases Finset.mem_image.mp hy with ⟨d, hd, rfl⟩
+    exact hS_inv d hd
+  have himg : S.image σ = S :=
+    Finset.eq_of_subset_of_card_le himg_sub (Finset.card_image_of_injective S σ.injective).ge
+  have hS_inv_symm : ∀ d ∈ S, σ⁻¹ d ∈ S := by
+    intro d hd
+    have hd' : d ∈ S.image σ := himg.symm ▸ hd
+    rcases Finset.mem_image.mp hd' with ⟨x, hx, hxe⟩
+    rw [Equiv.Perm.inv_def, ← hxe, Equiv.symm_apply_apply]
+    exact hx
+  have hS_pow : ∀ (n : ℕ) (d : D), d ∈ S → (σ ^ n) d ∈ S := by
+    intro n
+    induction n with
+    | zero => intro d hd; simpa using hd
+    | succ n ih =>
+        intro d hd
+        rw [pow_succ', Equiv.Perm.mul_apply]
+        exact hS_inv _ (ih d hd)
+  have hS_pow_inv : ∀ (n : ℕ) (d : D), d ∈ S → (σ⁻¹ ^ n) d ∈ S := by
+    intro n
+    induction n with
+    | zero => intro d hd; simpa using hd
+    | succ n ih =>
+        intro d hd
+        rw [pow_succ', Equiv.Perm.mul_apply]
+        exact hS_inv_symm _ (ih d hd)
+  have hS_zpow : ∀ (z : ℤ) (d : D), d ∈ S → (σ ^ z) d ∈ S := by
+    intro z d hd
+    rcases z with n | n
+    · simpa using hS_pow n d hd
+    · rw [zpow_negSucc, ← inv_pow]
+      exact hS_pow_inv (n + 1) d hd
+  let C : Finset D := S.filter (fun d => σ.SameCycle d₀ d)
+  have hC_sub : C ⊆ S := Finset.filter_subset _ S
+  have hC_iff : ∀ d : D, d ∈ C ↔ σ.SameCycle d₀ d := by
+    intro d
+    simp only [C, Finset.mem_filter]
+    refine ⟨fun h => h.2, fun hsc => ⟨?_, hsc⟩⟩
+    rcases hsc with ⟨z, rfl⟩
+    exact hS_zpow z d₀ hd₀
+  obtain ⟨k, hk1, hsum_C⟩ := perm_orbit_pos_angle_sum_eq_mul_two_pi σ d₀ hC_iff φ α
+    (fun d hd => hα_pos d (hC_sub hd))
+    (fun d hd => hstep d (hC_sub hd))
+  have htwo_pi_le_C : 2 * Real.pi ≤ ∑ d ∈ C, α d := by
+    rw [hsum_C]
+    have hk1_real : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk1
+    nlinarith [Real.pi_pos]
+  have hsum_S_le : (∑ d ∈ S, α d) ≤ 2 * Real.pi :=
+    sum_disjoint_openCircleArc_le_two_pi S φ α hφ
+      (fun d hd => (hα_pos d hd).le) hα_le hdisj
+  have hsplit : (∑ d ∈ S \ C, α d) + (∑ d ∈ C, α d) = ∑ d ∈ S, α d :=
+    Finset.sum_sdiff hC_sub
+  have hsdiff_nonneg : 0 ≤ ∑ d ∈ S \ C, α d :=
+    Finset.sum_nonneg fun d hd => (hα_pos d (Finset.sdiff_subset hd)).le
+  have hsum_S_eq : (∑ d ∈ S, α d) = 2 * Real.pi := by linarith
+  have hsdiff_zero : (∑ d ∈ S \ C, α d) = 0 := by linarith
+  have hS_sub_C : S ⊆ C := by
+    intro d hd
+    by_contra hd_not
+    have hne : (S \ C).Nonempty := ⟨d, Finset.mem_sdiff.mpr ⟨hd, hd_not⟩⟩
+    have hpos : 0 < ∑ x ∈ S \ C, α x :=
+      Finset.sum_pos (fun x hx => hα_pos x (Finset.sdiff_subset hx)) hne
+    linarith
+  refine ⟨fun d₁ hd₁ d₂ hd₂ => ?_, hsum_S_eq⟩
+  exact ((hC_iff d₁).mp (hS_sub_C hd₁)).symm.trans ((hC_iff d₂).mp (hS_sub_C hd₂))
