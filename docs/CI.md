@@ -56,7 +56,7 @@ Lean 自身によるカーネル監査を正本とします。
 
 ```bash
 lake env lean scripts/Axioms.lean    # M3/M4: 23項目
-lake env lean scripts/AxiomsM5.lean  # M5: 88項目
+lake env lean scripts/AxiomsM5.lean  # M5: 97項目
 ```
 
 - 許可する公理は **`propext`、`Classical.choice`、`Quot.sound`** のみです。
@@ -77,7 +77,7 @@ lake env lean scripts/AxiomsM5.lean  # M5: 88項目
 `lake build` 中に外部依存 `.lake/packages/lean-geometric-rigidity/.../Goal.lean` を再生する際、`declaration uses sorry` の警告が出力されることがあります。
 
 - この警告は外部パッケージ由来であり、`TammesContactGraphs` の M3/M4・M5 定理は `Goal.lean` に依存していません。
-- CI ではすべての警告を無条件に抑制することは行わず、`scripts/check_lean_hygiene.py`（自リポジトリのみ対象）と `scripts/Axioms.lean` / `scripts/AxiomsM5.lean`（対象 111 定理のカーネル公理依存監査）によって外部警告と対象定理の健全性を明確に区別します。
+- CI ではすべての警告を無条件に抑制することは行わず、`scripts/check_lean_hygiene.py`（自リポジトリのみ対象）と `scripts/Axioms.lean` / `scripts/AxiomsM5.lean`（対象 120 定理のカーネル公理依存監査）によって外部警告と対象定理の健全性を明確に区別します。
 
 ## 7. CI 失敗時の対応
 

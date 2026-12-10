@@ -1224,10 +1224,16 @@ structure GeometricFaceMap {m : ℕ} (q : Fin m → UnitSphere) (u : ℝ)
   hface_disjoint : ∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
     Disjoint (faceOpenSet q M d₁) (faceOpenSet q M d₂)
 
-/-- The initial convex-hull triangulation `activeCoreHullMap hp` satisfies all persistent
-`GeometricFaceMap` invariants. -/
-noncomputable def initialGeometricFaceMap {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
-    GeometricFaceMap (activeCorePts p) uOpt17 (HullDart (activeCorePts p)) := by
+private lemma initialGeometricFaceMap_face_props {p : Fin 17 → UnitSphere}
+    (hp : IsMinEdgeOptimal17 p) :
+    (∀ d : HullDart (activeCorePts p),
+      StrictlyConvexSphPoly (faceCyclePoly (activeCorePts p) (activeCoreHullMap hp) d)) ∧
+    ((⋃ d : HullDart (activeCorePts p),
+      faceClosedSet (activeCorePts p) (activeCoreHullMap hp) d) = Set.univ) ∧
+    (∀ d₁ d₂ : HullDart (activeCorePts p),
+      ¬ (activeCoreHullMap hp).facePerm.SameCycle d₁ d₂ →
+      Disjoint (faceOpenSet (activeCorePts p) (activeCoreHullMap hp) d₁)
+        (faceOpenSet (activeCorePts p) (activeCoreHullMap hp) d₂)) := by
   let q := activeCorePts p
   have hq_inj : Function.Injective q := activeCorePts_injective hp
   have hball := activeCore_ball_subset_convexHull hp
@@ -1311,14 +1317,7 @@ noncomputable def initialGeometricFaceMap {p : Fin 17 → UnitSphere} (hp : IsMi
       v hv0 hv1 hv2
     have hcast := poly_cast_props hlen (faceCyclePoly q M ⟨t, 0⟩)
     exact ⟨hcast.1.mp hp3.1, hcast.2.1.symm.trans hp3.2.1, hcast.2.2.symm.trans hp3.2.2⟩
-  refine
-    { M := M
-      hconn := hullTriMap_isConnected hq_inj hball
-      heuler := hullTriMap_euler_eq_two hq_inj hball
-      hcontact_sub := fun _ _ hij => activeCore_contact_edge_has_dart hp hij
-      hface_convex := ?_
-      hface_cover := ?_
-      hface_disjoint := ?_ }
+  refine ⟨?_, ?_, ?_⟩
   · intro d
     have hsc : M.facePerm.SameCycle ⟨d.tri, 0⟩ d := (hsame_iff _ _).mpr rfl
     exact (faceCyclePoly_sameCycle_props q M hsc).1 (htri_props d.tri).1
@@ -1339,6 +1338,18 @@ noncomputable def initialGeometricFaceMap {p : Fin 17 → UnitSphere} (hp : IsMi
       rw [(faceCyclePoly_sameCycle_props q M hsc).2.2, (htri_props d₂.tri).2.2]
     rw [h1, h2]
     exact pairwise_disjoint_openTriangles hq_inj hne
+
+/-- The initial convex-hull triangulation `activeCoreHullMap hp` satisfies all persistent
+`GeometricFaceMap` invariants. -/
+noncomputable def initialGeometricFaceMap {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    GeometricFaceMap (activeCorePts p) uOpt17 (HullDart (activeCorePts p)) :=
+  { M := activeCoreHullMap hp
+    hconn := hullTriMap_isConnected (activeCorePts_injective hp) (activeCore_ball_subset_convexHull hp)
+    heuler := hullTriMap_euler_eq_two (activeCorePts_injective hp) (activeCore_ball_subset_convexHull hp)
+    hcontact_sub := fun _ _ hij => activeCore_contact_edge_has_dart hp hij
+    hface_convex := (initialGeometricFaceMap_face_props hp).1
+    hface_cover := (initialGeometricFaceMap_face_props hp).2.1
+    hface_disjoint := (initialGeometricFaceMap_face_props hp).2.2 }
 
 /-! ## Section 7: Rotation Polar Order & Merged Corner Positivity (Checkpoint B-2c) -/
 
@@ -2155,6 +2166,592 @@ lemma merged_corner_pos_of_rotPolarOrdered {m : ℕ} {D : Type} [Fintype D] [Dec
           linarith [hθ_mono _ _ hle_next, (hθ_mem j_prev).1,
             (hθ_mem (emb ⟨r - 1, by omega⟩)).2, hwrap_lt]
       exact Real.sin_pos_of_pos_of_lt_pi hΔ_pos hΔ_lt
+
+/-! ## Section 8: Non-Contact Edge Deletion & Active Contact Map Construction (Checkpoints B-2d/e/f) -/
+
+/-- Any point in a strictly convex face's closed spherical polygon that avoids `hullBadSet q`
+lies in the open spherical polygon of that face. -/
+lemma faceClosedSet_subset_open_of_not_bad {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {M : CombMap (Fin m) D} {d : D}
+    (hv : StrictlyConvexSphPoly (faceCyclePoly q M d))
+    {r : UnitSphere} (hr : r ∈ faceClosedSet q M d) (hnbad : r ∉ hullBadSet q) :
+    r ∈ faceOpenSet q M d := by
+  intro k
+  let L := faceLen M d
+  have hL : 3 ≤ L := hv.1
+  have hge : 0 ≤ inner ℝ r.1
+      (sphericalCross (faceCyclePoly q M d k).1 (faceCyclePoly q M d (cycNext k)).1) := hr k
+  have hex_j : ∃ j : Fin L, j ≠ k ∧ j ≠ cycNext k := by
+    by_cases h0 : (⟨0, by omega⟩ : Fin L) ≠ k ∧ (⟨0, by omega⟩ : Fin L) ≠ cycNext k
+    · exact ⟨⟨0, by omega⟩, h0⟩
+    · by_cases h1 : (⟨1, by omega⟩ : Fin L) ≠ k ∧ (⟨1, by omega⟩ : Fin L) ≠ cycNext k
+      · exact ⟨⟨1, by omega⟩, h1⟩
+      · rcases not_and_or.mp h0 with h0' | h0' <;> rcases not_and_or.mp h1 with h1' | h1'
+        all_goals
+          simp only [not_ne_iff, Fin.ext_iff] at h0' h1'
+          refine ⟨⟨2, by omega⟩, ?_, ?_⟩ <;> intro heq <;> simp only [Fin.ext_iff] at heq <;> omega
+  obtain ⟨j, hj1, hj2⟩ := hex_j
+  have hpos := hv.2 k j hj1 hj2
+  let a : Fin m := faceCycleVerts M d k
+  let b : Fin m := faceCycleVerts M d (cycNext k)
+  have hcross_ne : sphericalCross (q a).1 (q b).1 ≠ 0 := by
+    intro h0
+    change 0 < inner ℝ (faceCyclePoly q M d j).1 (sphericalCross (q a).1 (q b).1) at hpos
+    rw [h0, inner_zero_right] at hpos
+    exact lt_irrefl 0 hpos
+  have hne : inner ℝ (sphericalCross (q a).1 (q b).1) r.1 ≠ 0 := by
+    intro h0
+    exact hnbad (Set.mem_iUnion.mpr ⟨⟨(a, b), hcross_ne⟩, h0⟩)
+  rw [real_inner_comm] at hne
+  exact lt_of_le_of_ne hge (Ne.symm hne)
+
+/-- Deleting a single non-contact edge `{d, G.M.inv d}` from a `GeometricFaceMap` with
+`RotPolarOrdered` yields a strictly smaller `GeometricFaceMap` with `RotPolarOrdered` on
+`{x : D // x ≠ d ∧ x ≠ G.M.inv d}`. -/
+private lemma perm_sameCycle_of_pow_eq {α : Type*} (f : Equiv.Perm α) {a b : α} {k : ℕ}
+    (h : (f ^ k) a = b) : f.SameCycle a b :=
+  ⟨(k : ℤ), by rw [zpow_natCast]; exact h⟩
+
+lemma deleteEdge_geometricFaceMap {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p)
+    {D : Type} [Fintype D] [DecidableEq D]
+    (G : GeometricFaceMap (activeCorePts p) uOpt17 D)
+    (hrot : RotPolarOrdered (activeCorePts p) G.M)
+    (d : D)
+    (hd_noncontact : G.M.src (G.M.inv d) ∉ contactNeighbors (activeCorePts p) uOpt17 (G.M.src d)) :
+    ∃ G' : GeometricFaceMap (activeCorePts p) uOpt17 {x : D // x ≠ d ∧ x ≠ G.M.inv d},
+      RotPolarOrdered (activeCorePts p) G'.M := by
+  let q := activeCorePts p
+  let u := uOpt17
+  let M := G.M
+  let e := M.inv d
+  let D' := {x : D // x ≠ d ∧ x ≠ M.inv d}
+  have he_inv : M.inv e = d := by
+    calc M.inv e = (M.inv * M.inv) d := rfl
+      _ = d := by rw [M.inv_inv, Equiv.Perm.one_apply]
+  have he_ne_d : e ≠ d := M.inv_ne d
+  have he_noncontact : M.src (M.inv e) ∉ contactNeighbors q u (M.src e) := by
+    rw [he_inv]
+    intro h
+    exact hd_noncontact (contactNeighbors_symm.mp h)
+  have hsrc_rot_symm : ∀ y : D, M.src (M.rot.symm y) = M.src y := fun y => by
+    have := M.src_rot (M.rot.symm y)
+    simpa using this.symm
+  have hsrc_fp : ∀ x : D, M.src (M.facePerm x) = M.src (M.inv x) := fun x =>
+    hsrc_rot_symm (M.inv x)
+  have hL1 : 3 ≤ faceLen M d := (G.hface_convex d).1
+  have hL2 : 3 ≤ faceLen M e := (G.hface_convex e).1
+  have hloop : M.src d ≠ M.src e := by
+    intro hEq
+    have h01 : faceCyclePoly q M d ⟨0, by omega⟩ = faceCyclePoly q M d ⟨1, by omega⟩ := by
+      simp only [faceCyclePoly, faceCycleVerts, pow_zero, Equiv.Perm.one_apply, pow_one, hsrc_fp]
+      exact congrArg q hEq
+    have hnext0 : cycNext (⟨0, by omega⟩ : Fin (faceLen M d)) = ⟨1, by omega⟩ := by
+      ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 1 < faceLen M d)]
+    have hconv_d : StrictlyConvexSphPoly (faceCyclePoly q M d) := G.hface_convex d
+    have hpos := hconv_d.2 ⟨0, by omega⟩ ⟨2, by omega⟩
+      (by intro h; simp [Fin.ext_iff] at h)
+      (by rw [hnext0]; intro h; simp [Fin.ext_iff] at h)
+    rw [hnext0, h01, sphericalCross_self, inner_zero_right] at hpos
+    exact lt_irrefl 0 hpos
+  have hdeg_ge3 : ∀ v : Fin (activeVertices p uOpt17).card, 3 ≤ M.vertexDeg v := by
+    intro v
+    have hc3 : 3 ≤ contactDeg q u v := (activeCore_contactDeg_bounds hp v).1
+    have hle : (contactNeighbors q u v).card ≤ M.vertexDeg v := by
+      have hsub : contactNeighbors q u v ⊆
+          (Finset.univ.filter (fun x : D => M.src x = v)).image (fun x => M.src (M.inv x)) := by
+        intro j hj
+        obtain ⟨x, hxv, hxj⟩ := G.hcontact_sub v j hj
+        exact Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxv⟩, hxj⟩
+      exact (Finset.card_le_card hsub).trans Finset.card_image_le
+    exact hc3.trans hle
+  have hd1 : 2 ≤ M.vertexDeg (M.src d) := by have := hdeg_ge3 (M.src d); omega
+  have hd2 : 2 ≤ M.vertexDeg (M.src e) := by have := hdeg_ge3 (M.src e); omega
+  have hVconn' : ∀ u₁ w₁ : Fin (activeVertices p uOpt17).card,
+      Relation.ReflTransGen
+        (fun a b => ∃ x : D', M.src x.1 = a ∧ M.src (M.inv x.1) = b) u₁ w₁ := by
+    have hreach_lift : ∀ a b : Fin 17, ContactReachable p uOpt17 a b →
+        ∀ (ha : a ∈ activeVertices p uOpt17) (hb : b ∈ activeVertices p uOpt17),
+        Relation.ReflTransGen
+          (fun x y => ∃ z : D', M.src z.1 = x ∧ M.src (M.inv z.1) = y)
+          ((activeCoreEquiv p).symm ⟨a, ha⟩) ((activeCoreEquiv p).symm ⟨b, hb⟩) := by
+      intro a b hr
+      induction hr with
+      | refl =>
+        intro ha hb
+        exact Relation.ReflTransGen.refl
+      | @tail b c _ hbc ih =>
+        intro ha hc
+        have hb : b ∈ activeVertices p uOpt17 :=
+          contactNeighbor_mem_activeVertices (contactNeighbors_symm.mp hbc)
+        refine Relation.ReflTransGen.tail (ih ha hb) ?_
+        set vb := (activeCoreEquiv p).symm ⟨b, hb⟩
+        set vc := (activeCoreEquiv p).symm ⟨c, hc⟩
+        have hvc_nbr : vc ∈ contactNeighbors q u vb := by
+          rw [activeCore_mem_contactNeighbors_iff]
+          simpa [vb, vc] using hbc
+        obtain ⟨x, hx_src, hx_dst⟩ := G.hcontact_sub vb vc hvc_nbr
+        have hx_ne_d : x ≠ d := by
+          intro hxd
+          rw [hxd] at hx_src hx_dst
+          rw [hx_src, hx_dst] at hd_noncontact
+          exact hd_noncontact hvc_nbr
+        have hx_ne_e : x ≠ M.inv d := by
+          intro hxe
+          rw [hxe] at hx_src hx_dst
+          rw [hx_src, hx_dst] at he_noncontact
+          exact he_noncontact hvc_nbr
+        exact ⟨⟨x, hx_ne_d, hx_ne_e⟩, hx_src, hx_dst⟩
+    intro u₁ w₁
+    simpa using hreach_lift (activeCoreEquiv p u₁).1 (activeCoreEquiv p w₁).1
+      (minEdge_optimal17_active_connected hp _ (activeCoreEquiv p u₁).2 _ (activeCoreEquiv p w₁).2)
+      (activeCoreEquiv p u₁).2 (activeCoreEquiv p w₁).2
+  obtain ⟨hdiff_face, M', hsrc, hinv, hconn', _, _, heuler', hfp⟩ :=
+    M.deleteEdge G.hconn G.heuler d hd1 hd2 hVconn'
+  have hrot' : RotPolarOrdered q M' :=
+    deleteEdge_rotPolarOrdered hrot d hloop hd1 hd2 M' hsrc hinv hfp
+  have hcontact_sub' : ∀ i j : Fin (activeVertices p uOpt17).card,
+      j ∈ contactNeighbors q u i → ∃ x : D', M'.src x = i ∧ M'.src (M'.inv x) = j := by
+    intro i j hij
+    obtain ⟨x, hx_src, hx_dst⟩ := G.hcontact_sub i j hij
+    have hx_ne_d : x ≠ d := by
+      intro hxd
+      rw [hxd] at hx_src hx_dst
+      rw [hx_src, hx_dst] at hd_noncontact
+      exact hd_noncontact hij
+    have hx_ne_e : x ≠ M.inv d := by
+      intro hxe
+      rw [hxe] at hx_src hx_dst
+      rw [hx_src, hx_dst] at he_noncontact
+      exact he_noncontact hij
+    exact ⟨⟨x, hx_ne_d, hx_ne_e⟩, by rw [hsrc, hx_src], by rw [hsrc, hinv, hx_dst]⟩
+  -- Untouched faces: darts not in the `d`-cycle or `e`-cycle of `M.facePerm`
+  have huntouched_pow : ∀ (x : D'), ¬ M.facePerm.SameCycle d x.1 → ¬ M.facePerm.SameCycle e x.1 →
+      ∀ k : ℕ, ((M'.facePerm ^ k) x).1 = (M.facePerm ^ k) x.1 := by
+    intro x hnd hne k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [pow_succ', Equiv.Perm.mul_apply, hfp, ih]
+      have hsc_next : M.facePerm.SameCycle x.1 (M.facePerm ((M.facePerm ^ k) x.1)) :=
+        ⟨((k + 1 : ℕ) : ℤ), by rw [zpow_natCast, pow_succ', Equiv.Perm.mul_apply]⟩
+      have h1 : M.facePerm ((M.facePerm ^ k) x.1) ≠ d := fun h =>
+        hnd ((h ▸ hsc_next).symm)
+      have h2 : M.facePerm ((M.facePerm ^ k) x.1) ≠ M.inv d := fun h =>
+        hne ((h ▸ hsc_next).symm)
+      rw [ite_eq_right h1, ite_eq_right h2, ← Equiv.Perm.mul_apply, ← pow_succ']
+  have huntouched_sameCycle : ∀ (x y : D'),
+      ¬ M.facePerm.SameCycle d x.1 → ¬ M.facePerm.SameCycle e x.1 →
+      (M'.facePerm.SameCycle x y ↔ M.facePerm.SameCycle x.1 y.1) := by
+    intro x y hnd hne
+    constructor
+    · intro hsc
+      obtain ⟨i, hi⟩ := (facePerm_sameCycle_iff_exists_pow M' x y).mp hsc
+      have hval : (M.facePerm ^ i.1) x.1 = y.1 := by
+        rw [← huntouched_pow x hnd hne i.1, hi]
+      exact ⟨(i.1 : ℤ), by simpa using hval⟩
+    · intro hsc
+      obtain ⟨i, hi⟩ := (facePerm_sameCycle_iff_exists_pow M x.1 y.1).mp hsc
+      have hval : (M'.facePerm ^ i.1) x = y :=
+        Subtype.ext ((huntouched_pow x hnd hne i.1).trans hi)
+      exact ⟨(i.1 : ℤ), by simpa using hval⟩
+  have huntouched_props : ∀ (x : D'),
+      ¬ M.facePerm.SameCycle d x.1 → ¬ M.facePerm.SameCycle e x.1 →
+      StrictlyConvexSphPoly (faceCyclePoly q M' x) ∧
+      faceClosedSet q M' x = faceClosedSet q M x.1 ∧
+      faceOpenSet q M' x = faceOpenSet q M x.1 := by
+    intro x hnd hne
+    have hlen_u : faceLen M' x = faceLen M x.1 := by
+      unfold faceLen
+      refine Finset.card_bij (fun y _ => y.1) ?_ ?_ ?_
+      · intro y hy
+        rw [mem_faceOrbitFinset_iff] at hy ⊢
+        exact (huntouched_sameCycle x y hnd hne).mp hy
+      · intro y₁ _ y₂ _ h; exact Subtype.ext h
+      · intro z hz
+        rw [mem_faceOrbitFinset_iff] at hz
+        have hzd : z ≠ d := fun h => hnd ((h ▸ hz).symm)
+        have hze : z ≠ M.inv d := fun h => hne ((h ▸ hz).symm)
+        refine ⟨⟨z, hzd, hze⟩, ?_, rfl⟩
+        rw [mem_faceOrbitFinset_iff]
+        exact (huntouched_sameCycle x ⟨z, hzd, hze⟩ hnd hne).mpr hz
+    have hpoly_u :
+        (fun k : Fin (faceLen M x.1) => faceCyclePoly q M' x (Fin.cast hlen_u.symm k)) =
+        faceCyclePoly q M x.1 := by
+      funext k
+      simp only [faceCyclePoly, faceCycleVerts, Fin.val_cast, hsrc, huntouched_pow x hnd hne k.1]
+    have hc := poly_cast_props hlen_u (faceCyclePoly q M' x)
+    rw [hpoly_u] at hc
+    exact ⟨hc.1.mp (G.hface_convex x.1), hc.2.1.symm, hc.2.2.symm⟩
+  -- Merged face starting at `d_start = M.facePerm d`
+  have hfd_ne_d : M.facePerm d ≠ d := by
+    intro h
+    have hinj := facePerm_pow_inj M d (i := ⟨1, by omega⟩) (j := ⟨0, by omega⟩)
+      (by simpa using h)
+    simp [Fin.ext_iff] at hinj
+  have hfd_ne_e : M.facePerm d ≠ M.inv d := fun h =>
+    hdiff_face ⟨(1 : ℤ), by simpa using h⟩
+  let d_start : D' := ⟨M.facePerm d, hfd_ne_d, hfd_ne_e⟩
+  have hpow_first : ∀ k : ℕ, k < faceLen M d - 1 →
+      ((M'.facePerm ^ k) d_start).1 = (M.facePerm ^ (k + 1)) d := by
+    intro k
+    induction k with
+    | zero => intro _; simp [d_start]
+    | succ k ih =>
+      intro hk
+      rw [pow_succ', Equiv.Perm.mul_apply, hfp, ih (by omega)]
+      have hstep : M.facePerm ((M.facePerm ^ (k + 1)) d) = (M.facePerm ^ (k + 2)) d := by
+        rw [← Equiv.Perm.mul_apply, ← pow_succ']
+      rw [hstep]
+      have hne_d : (M.facePerm ^ (k + 2)) d ≠ d := by
+        intro h
+        have hinj := facePerm_pow_inj M d (i := ⟨k + 2, by omega⟩) (j := ⟨0, by omega⟩)
+          (by simpa using h)
+        simp [Fin.ext_iff] at hinj
+      have hne_e : (M.facePerm ^ (k + 2)) d ≠ M.inv d := fun h =>
+        hdiff_face (perm_sameCycle_of_pow_eq M.facePerm h)
+      rw [ite_eq_right hne_d, ite_eq_right hne_e]
+  have hpow_jump : ((M'.facePerm ^ (faceLen M d - 1)) d_start).1 = M.facePerm e := by
+    have hsplit : faceLen M d - 1 = (faceLen M d - 2) + 1 := by omega
+    rw [hsplit, pow_succ', Equiv.Perm.mul_apply, hfp, hpow_first (faceLen M d - 2) (by omega)]
+    have hhit : M.facePerm ((M.facePerm ^ (faceLen M d - 2 + 1)) d) = d := by
+      rw [← Equiv.Perm.mul_apply, ← pow_succ', show faceLen M d - 2 + 1 + 1 = faceLen M d by omega,
+        facePerm_pow_faceLen]
+    rw [ite_eq_left hhit]
+  have hpow_second : ∀ j : ℕ, j < faceLen M e - 1 →
+      ((M'.facePerm ^ (faceLen M d - 1 + j)) d_start).1 = (M.facePerm ^ (j + 1)) e := by
+    intro j
+    induction j with
+    | zero => intro _; simpa using hpow_jump
+    | succ j ih =>
+      intro hj
+      rw [show faceLen M d - 1 + (j + 1) = (faceLen M d - 1 + j) + 1 by omega,
+        pow_succ', Equiv.Perm.mul_apply, hfp, ih (by omega)]
+      have hstep : M.facePerm ((M.facePerm ^ (j + 1)) e) = (M.facePerm ^ (j + 2)) e := by
+        rw [← Equiv.Perm.mul_apply, ← pow_succ']
+      rw [hstep]
+      have hne_d : (M.facePerm ^ (j + 2)) e ≠ d := fun h =>
+        hdiff_face (perm_sameCycle_of_pow_eq M.facePerm h).symm
+      have hne_e : (M.facePerm ^ (j + 2)) e ≠ M.inv d := by
+        intro h
+        have hinj := facePerm_pow_inj M e (i := ⟨j + 2, by omega⟩) (j := ⟨0, by omega⟩)
+          (by simpa using h)
+        simp [Fin.ext_iff] at hinj
+      rw [ite_eq_right hne_d, ite_eq_right hne_e]
+  have hpow_wrap : (M'.facePerm ^ (faceLen M d + faceLen M e - 2)) d_start = d_start := by
+    apply Subtype.ext
+    have hsplit : faceLen M d + faceLen M e - 2 = (faceLen M d - 1 + (faceLen M e - 2)) + 1 := by
+      omega
+    rw [hsplit, pow_succ', Equiv.Perm.mul_apply, hfp, hpow_second (faceLen M e - 2) (by omega)]
+    have hhit : M.facePerm ((M.facePerm ^ (faceLen M e - 2 + 1)) e) = e := by
+      rw [← Equiv.Perm.mul_apply, ← pow_succ', show faceLen M e - 2 + 1 + 1 = faceLen M e by omega,
+        facePerm_pow_faceLen]
+    rw [hhit, ite_eq_right he_ne_d, ite_eq_left rfl]
+  have hpow_mod_merged : ∀ n : ℕ,
+      (M'.facePerm ^ n) d_start =
+        (M'.facePerm ^ (n % (faceLen M d + faceLen M e - 2))) d_start := by
+    intro n
+    set P := faceLen M d + faceLen M e - 2
+    have hmul : ∀ m : ℕ, (M'.facePerm ^ (P * m)) d_start = d_start := by
+      intro m
+      induction m with
+      | zero => simp
+      | succ m ih => rw [Nat.mul_succ, pow_add, Equiv.Perm.mul_apply, hpow_wrap, ih]
+    conv_lhs => rw [(Nat.div_add_mod n P).symm, add_comm, pow_add, Equiv.Perm.mul_apply, hmul]
+  have hmerged_sameCycle : ∀ x : D',
+      M'.facePerm.SameCycle d_start x ↔
+        M.facePerm.SameCycle d x.1 ∨ M.facePerm.SameCycle e x.1 := by
+    intro x
+    constructor
+    · intro hsc
+      obtain ⟨i, hi⟩ := (facePerm_sameCycle_iff_exists_pow M' d_start x).mp hsc
+      set P := faceLen M d + faceLen M e - 2
+      have hP : 0 < P := by omega
+      set r := i.1 % P
+      have hr_lt : r < P := Nat.mod_lt _ hP
+      have hxr : ((M'.facePerm ^ r) d_start).1 = x.1 := by
+        rw [← hpow_mod_merged i.1, hi]
+      by_cases h1 : r < faceLen M d - 1
+      · left
+        rw [hpow_first r h1] at hxr
+        exact perm_sameCycle_of_pow_eq M.facePerm hxr
+      · right
+        have h2 : r - (faceLen M d - 1) < faceLen M e - 1 := by omega
+        have hsum : faceLen M d - 1 + (r - (faceLen M d - 1)) = r := by omega
+        rw [← hsum, hpow_second _ h2] at hxr
+        exact perm_sameCycle_of_pow_eq M.facePerm hxr
+    · rintro (hsc | hsc)
+      · obtain ⟨i, hi⟩ := (facePerm_sameCycle_iff_exists_pow M d x.1).mp hsc
+        have hi0 : i.1 ≠ 0 := by
+          intro h0; rw [h0, pow_zero, Equiv.Perm.one_apply] at hi; exact x.2.1 hi.symm
+        have hval : ((M'.facePerm ^ (i.1 - 1)) d_start).1 = x.1 := by
+          rw [hpow_first (i.1 - 1) (by omega), show i.1 - 1 + 1 = i.1 by omega, hi]
+        exact perm_sameCycle_of_pow_eq M'.facePerm (Subtype.ext hval)
+      · obtain ⟨j, hj⟩ := (facePerm_sameCycle_iff_exists_pow M e x.1).mp hsc
+        have hj0 : j.1 ≠ 0 := by
+          intro h0; rw [h0, pow_zero, Equiv.Perm.one_apply] at hj; exact x.2.2 hj.symm
+        have hval : ((M'.facePerm ^ (faceLen M d - 1 + (j.1 - 1))) d_start).1 = x.1 := by
+          rw [hpow_second (j.1 - 1) (by omega), show j.1 - 1 + 1 = j.1 by omega, hj]
+        exact perm_sameCycle_of_pow_eq M'.facePerm (Subtype.ext hval)
+  have hlen_m : faceLen M' d_start = faceLen M d + faceLen M e - 2 := by
+    set P := faceLen M d + faceLen M e - 2
+    let f : Fin P → D' := fun k => (M'.facePerm ^ k.1) d_start
+    have hf_inj : Function.Injective f := by
+      intro k₁ k₂ heq
+      have hval : ((M'.facePerm ^ k₁.1) d_start).1 = ((M'.facePerm ^ k₂.1) d_start).1 :=
+        congrArg Subtype.val heq
+      by_cases h1 : k₁.1 < faceLen M d - 1
+      · by_cases h2 : k₂.1 < faceLen M d - 1
+        · rw [hpow_first k₁.1 h1, hpow_first k₂.1 h2] at hval
+          have := facePerm_pow_inj M d (i := ⟨k₁.1 + 1, by omega⟩) (j := ⟨k₂.1 + 1, by omega⟩) hval
+          exact Fin.ext (by have := congrArg Fin.val this; dsimp at this; omega)
+        · have h2' : k₂.1 - (faceLen M d - 1) < faceLen M e - 1 := by omega
+          have hsum2 : faceLen M d - 1 + (k₂.1 - (faceLen M d - 1)) = k₂.1 := by omega
+          rw [hpow_first k₁.1 h1, ← hsum2, hpow_second _ h2'] at hval
+          have hsc1 : M.facePerm.SameCycle d ((M.facePerm ^ (k₁.1 + 1)) d) :=
+            ⟨((k₁.1 + 1 : ℕ) : ℤ), by rw [zpow_natCast]⟩
+          have hsc2 : M.facePerm.SameCycle e ((M.facePerm ^ (k₂.1 - (faceLen M d - 1) + 1)) e) :=
+            ⟨(((k₂.1 - (faceLen M d - 1) + 1) : ℕ) : ℤ), by rw [zpow_natCast]⟩
+          exact absurd (hsc1.trans (hval ▸ hsc2.symm)) hdiff_face
+      · by_cases h2 : k₂.1 < faceLen M d - 1
+        · have h1' : k₁.1 - (faceLen M d - 1) < faceLen M e - 1 := by omega
+          have hsum1 : faceLen M d - 1 + (k₁.1 - (faceLen M d - 1)) = k₁.1 := by omega
+          rw [← hsum1, hpow_second _ h1', hpow_first k₂.1 h2] at hval
+          have hsc1 : M.facePerm.SameCycle e ((M.facePerm ^ (k₁.1 - (faceLen M d - 1) + 1)) e) :=
+            ⟨(((k₁.1 - (faceLen M d - 1) + 1) : ℕ) : ℤ), by rw [zpow_natCast]⟩
+          have hsc2 : M.facePerm.SameCycle d ((M.facePerm ^ (k₂.1 + 1)) d) :=
+            ⟨((k₂.1 + 1 : ℕ) : ℤ), by rw [zpow_natCast]⟩
+          exact absurd (hsc2.trans (hval.symm ▸ hsc1.symm)) hdiff_face
+        · have h1' : k₁.1 - (faceLen M d - 1) < faceLen M e - 1 := by omega
+          have h2' : k₂.1 - (faceLen M d - 1) < faceLen M e - 1 := by omega
+          have hsum1 : faceLen M d - 1 + (k₁.1 - (faceLen M d - 1)) = k₁.1 := by omega
+          have hsum2 : faceLen M d - 1 + (k₂.1 - (faceLen M d - 1)) = k₂.1 := by omega
+          rw [← hsum1, hpow_second _ h1', ← hsum2, hpow_second _ h2'] at hval
+          have := facePerm_pow_inj M e
+            (i := ⟨k₁.1 - (faceLen M d - 1) + 1, by omega⟩)
+            (j := ⟨k₂.1 - (faceLen M d - 1) + 1, by omega⟩) hval
+          exact Fin.ext (by have := congrArg Fin.val this; dsimp at this; omega)
+    have horb : faceOrbitFinset M' d_start = Finset.univ.image f := by
+      ext x
+      simp only [mem_faceOrbitFinset_iff, Finset.mem_image, Finset.mem_univ, true_and, f]
+      constructor
+      · intro hsc
+        obtain ⟨i, hi⟩ := (facePerm_sameCycle_iff_exists_pow M' d_start x).mp hsc
+        exact ⟨⟨i.1 % P, Nat.mod_lt _ (by omega)⟩, by rw [← hpow_mod_merged i.1, hi]⟩
+      · rintro ⟨k, rfl⟩
+        exact ⟨(k.1 : ℤ), by simp⟩
+    simp [faceLen, horb, Finset.card_image_of_injective _ hf_inj]
+  -- Identify `faceCyclePoly q M' d_start` with `gluePolyVertices`
+  let v₁ := faceCyclePoly q M d
+  let v₂ := faceCyclePoly q M e
+  have hpoly_m :
+      (fun k : Fin (faceLen M d + faceLen M e - 2) =>
+        faceCyclePoly q M' d_start (Fin.cast hlen_m.symm k)) =
+      gluePolyVertices hL1 hL2 v₁ v₂ := by
+    funext k
+    simp only [faceCyclePoly, faceCycleVerts, Fin.val_cast, hsrc, gluePolyVertices, v₁, v₂]
+    by_cases hk : k.1 < faceLen M d - 1
+    · rw [dite_eq_left hk, hpow_first k.1 hk]
+    · rw [dite_eq_right hk]
+      have h2 : k.1 - (faceLen M d - 1) < faceLen M e - 1 := by omega
+      have hsum : faceLen M d - 1 + (k.1 - (faceLen M d - 1)) = k.1 := by omega
+      conv_lhs => rw [← hsum]
+      rw [hpow_second _ h2]
+  have hshared0 : v₁ ⟨0, by omega⟩ = v₂ ⟨1, by omega⟩ := by
+    simp only [v₁, v₂, faceCyclePoly, faceCycleVerts, pow_zero, Equiv.Perm.one_apply, pow_one,
+      hsrc_fp, he_inv]
+  have hshared1 : v₁ ⟨1, by omega⟩ = v₂ ⟨0, by omega⟩ := by
+    simp only [v₁, v₂, faceCyclePoly, faceCycleVerts, pow_zero, Equiv.Perm.one_apply, pow_one,
+      hsrc_fp]
+    rfl
+  have hfp_prev : ∀ x : D, (M.facePerm ^ (faceLen M x - 1)) x = M.inv (M.rot x) := by
+    intro x
+    have hxlen : 0 < faceLen M x := faceLen_pos M x
+    apply M.facePerm.injective
+    rw [← Equiv.Perm.mul_apply, ← pow_succ', show faceLen M x - 1 + 1 = faceLen M x by omega,
+      facePerm_pow_faceLen]
+    change x = M.rot.symm (M.inv (M.inv (M.rot x)))
+    have hinv2 : M.inv (M.inv (M.rot x)) = M.rot x := by
+      calc M.inv (M.inv (M.rot x)) = (M.inv * M.inv) (M.rot x) := rfl
+        _ = M.rot x := by rw [M.inv_inv, Equiv.Perm.one_apply]
+    rw [hinv2, Equiv.symm_apply_apply]
+  have hfp_two : ∀ x : D, M.src ((M.facePerm ^ 2) (M.inv x)) = M.src (M.inv (M.rot.symm x)) := by
+    intro x
+    have h1 : M.facePerm (M.inv x) = M.rot.symm x := by
+      change M.rot.symm (M.inv (M.inv x)) = M.rot.symm x
+      have hinv2 : M.inv (M.inv x) = x := by
+        calc M.inv (M.inv x) = (M.inv * M.inv) x := rfl
+          _ = x := by rw [M.inv_inv, Equiv.Perm.one_apply]
+      rw [hinv2]
+    rw [pow_two, Equiv.Perm.mul_apply, h1, hsrc_fp]
+  have hcorner_a : 0 < inner ℝ (v₂ ⟨2, by omega⟩).1
+      (sphericalCross (v₁ ⟨faceLen M d - 1, by omega⟩).1 (v₁ ⟨0, by omega⟩).1) := by
+    have hv2_2 : v₂ ⟨2, by omega⟩ = q (M.src (M.inv (M.rot.symm d))) := by
+      simp only [v₂, faceCyclePoly, faceCycleVerts, e, hfp_two d]
+    have hv1_last : v₁ ⟨faceLen M d - 1, by omega⟩ = q (M.src (M.inv (M.rot d))) := by
+      simp only [v₁, faceCyclePoly, faceCycleVerts, hfp_prev d]
+    have hv1_0 : v₁ ⟨0, by omega⟩ = q (M.src d) := by
+      simp only [v₁, faceCyclePoly, faceCycleVerts, pow_zero, Equiv.Perm.one_apply]
+    rw [hv2_2, hv1_last, hv1_0]
+    exact merged_corner_pos_of_rotPolarOrdered hrot (activeCore_not_isShiftable hp (M.src d))
+      (activeCore_contactDeg_bounds hp (M.src d)).1
+      (fun j hj => G.hcontact_sub (M.src d) j hj) rfl hd_noncontact
+  have hcorner_b : 0 < inner ℝ (v₁ ⟨2, by omega⟩).1
+      (sphericalCross (v₂ ⟨faceLen M e - 1, by omega⟩).1 (v₂ ⟨0, by omega⟩).1) := by
+    have hv1_2 : v₁ ⟨2, by omega⟩ = q (M.src (M.inv (M.rot.symm e))) := by
+      have h2 := hfp_two e
+      rw [he_inv] at h2
+      simp only [v₁, faceCyclePoly, faceCycleVerts, h2]
+    have hv2_last : v₂ ⟨faceLen M e - 1, by omega⟩ = q (M.src (M.inv (M.rot e))) := by
+      simp only [v₂, faceCyclePoly, faceCycleVerts, hfp_prev e]
+    have hv2_0 : v₂ ⟨0, by omega⟩ = q (M.src e) := by
+      simp only [v₂, faceCyclePoly, faceCycleVerts, pow_zero, Equiv.Perm.one_apply]
+    rw [hv1_2, hv2_last, hv2_0]
+    exact merged_corner_pos_of_rotPolarOrdered hrot (activeCore_not_isShiftable hp (M.src e))
+      (activeCore_contactDeg_bounds hp (M.src e)).1
+      (fun j hj => G.hcontact_sub (M.src e) j hj) rfl he_noncontact
+  have hm_cast := poly_cast_props hlen_m (faceCyclePoly q M' d_start)
+  rw [hpoly_m] at hm_cast
+  have hm_convex : StrictlyConvexSphPoly (faceCyclePoly q M' d_start) :=
+    hm_cast.1.mp (glue_strictlyConvexSphPoly (G.hface_convex d) (G.hface_convex e)
+      hshared0 hshared1 hcorner_a hcorner_b)
+  have hm_closed : faceClosedSet q M' d_start = faceClosedSet q M d ∪ faceClosedSet q M e := by
+    change closedSphericalPolygon (faceCyclePoly q M' d_start) =
+      closedSphericalPolygon v₁ ∪ closedSphericalPolygon v₂
+    rw [← hm_cast.2.1]
+    exact glue_sphericalPolygon_closedSet_eq_union (G.hface_convex d) (G.hface_convex e)
+      hshared0 hshared1 hcorner_a hcorner_b
+  -- Assemble the new `GeometricFaceMap`
+  have hdisj_merged_untouched : ∀ x_m x_u : D',
+      M'.facePerm.SameCycle d_start x_m →
+      ¬ M.facePerm.SameCycle d x_u.1 → ¬ M.facePerm.SameCycle e x_u.1 →
+      Disjoint (faceOpenSet q M' x_m) (faceOpenSet q M' x_u) := by
+    intro x_m x_u hxm hnd hne
+    by_contra hnot_disj
+    rw [Set.not_disjoint_iff] at hnot_disj
+    obtain ⟨r₀, hr₀_m, hr₀_u⟩ := hnot_disj
+    let U := faceOpenSet q M' x_m ∩ faceOpenSet q M' x_u
+    have hU_open : IsOpen U :=
+      (isOpen_openSphericalPolygon _).inter (isOpen_openSphericalPolygon _)
+    have hU_ne : U.Nonempty := ⟨r₀, hr₀_m, hr₀_u⟩
+    obtain ⟨r, ⟨hr_m, hr_u⟩, _, hr_nbad⟩ :=
+      (dense_iff_inter_open.mp (dense_univ_diff_hullBadSet q)) U hU_open hU_ne
+    have hr_closed_m : r ∈ faceClosedSet q M' d_start := by
+      rw [← (faceCyclePoly_sameCycle_props q M' hxm).2.1]
+      exact openSphericalPolygon_subset_closed _ hr_m
+    rw [hm_closed] at hr_closed_m
+    rw [(huntouched_props x_u hnd hne).2.2] at hr_u
+    rcases hr_closed_m with hr_d | hr_e
+    · have hr_d_open := faceClosedSet_subset_open_of_not_bad (G.hface_convex d) hr_d hr_nbad
+      exact Set.disjoint_left.mp (G.hface_disjoint d x_u.1 hnd) hr_d_open hr_u
+    · have hr_e_open := faceClosedSet_subset_open_of_not_bad (G.hface_convex e) hr_e hr_nbad
+      exact Set.disjoint_left.mp (G.hface_disjoint e x_u.1 hne) hr_e_open hr_u
+  refine ⟨
+    { M := M'
+      hconn := hconn'
+      heuler := heuler'
+      hcontact_sub := hcontact_sub'
+      hface_convex := ?_
+      hface_cover := ?_
+      hface_disjoint := ?_ },
+    hrot'⟩
+  · intro x
+    by_cases hm : M.facePerm.SameCycle d x.1 ∨ M.facePerm.SameCycle e x.1
+    · exact (faceCyclePoly_sameCycle_props q M' ((hmerged_sameCycle x).mpr hm)).1 hm_convex
+    · push Not at hm
+      exact (huntouched_props x hm.1 hm.2).1
+  · refine Set.Subset.antisymm (Set.subset_univ _) ?_
+    rw [← G.hface_cover]
+    intro r hr
+    obtain ⟨z, hz⟩ := Set.mem_iUnion.mp hr
+    by_cases hzd : M.facePerm.SameCycle d z
+    · refine Set.mem_iUnion.mpr ⟨d_start, ?_⟩
+      rw [hm_closed]
+      left
+      rwa [← (faceCyclePoly_sameCycle_props q M hzd).2.1]
+    · by_cases hze : M.facePerm.SameCycle e z
+      · refine Set.mem_iUnion.mpr ⟨d_start, ?_⟩
+        rw [hm_closed]
+        right
+        rwa [← (faceCyclePoly_sameCycle_props q M hze).2.1]
+      · have hz_ne_d : z ≠ d := fun h => hzd (h ▸ Equiv.Perm.SameCycle.refl _ _)
+        have hz_ne_e : z ≠ M.inv d := fun h => hze (h ▸ Equiv.Perm.SameCycle.refl _ _)
+        refine Set.mem_iUnion.mpr ⟨⟨z, hz_ne_d, hz_ne_e⟩, ?_⟩
+        rw [(huntouched_props ⟨z, hz_ne_d, hz_ne_e⟩ hzd hze).2.1]
+        exact hz
+  · intro x₁ x₂ hnot
+    by_cases h1 : M.facePerm.SameCycle d x₁.1 ∨ M.facePerm.SameCycle e x₁.1
+    · have h1m : M'.facePerm.SameCycle d_start x₁ := (hmerged_sameCycle x₁).mpr h1
+      by_cases h2 : M.facePerm.SameCycle d x₂.1 ∨ M.facePerm.SameCycle e x₂.1
+      · exact absurd (h1m.symm.trans ((hmerged_sameCycle x₂).mpr h2)) hnot
+      · push Not at h2
+        exact hdisj_merged_untouched x₁ x₂ h1m h2.1 h2.2
+    · push Not at h1
+      by_cases h2 : M.facePerm.SameCycle d x₂.1 ∨ M.facePerm.SameCycle e x₂.1
+      · exact (hdisj_merged_untouched x₂ x₁ ((hmerged_sameCycle x₂).mpr h2) h1.1 h1.2).symm
+      · push Not at h2
+        rw [(huntouched_props x₁ h1.1 h1.2).2.2, (huntouched_props x₂ h2.1 h2.2).2.2]
+        have hnot_M : ¬ M.facePerm.SameCycle x₁.1 x₂.1 := fun h =>
+          hnot ((huntouched_sameCycle x₁ x₂ h1.1 h1.2).mpr h)
+        exact G.hface_disjoint x₁.1 x₂.1 hnot_M
+
+private lemma exists_activeMap_aux {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    ∀ N : ℕ, ∀ {D : Type} [Fintype D] [DecidableEq D]
+      (G : GeometricFaceMap (activeCorePts p) uOpt17 D),
+      RotPolarOrdered (activeCorePts p) G.M →
+      Fintype.card D ≤ N →
+      ∃ (D' : Type) (_ : Fintype D') (_ : DecidableEq D')
+        (G' : GeometricFaceMap (activeCorePts p) uOpt17 D'),
+        ∀ d : D', G'.M.src (G'.M.inv d) ∈ contactNeighbors (activeCorePts p) uOpt17 (G'.M.src d) := by
+  intro N
+  induction N with
+  | zero =>
+    intro D hfin hdec G _ hcard
+    refine ⟨D, hfin, hdec, G, fun d => ?_⟩
+    have hpos : 0 < Fintype.card D := Fintype.card_pos_iff.mpr ⟨d⟩
+    omega
+  | succ N ih =>
+    intro D hfin hdec G hrot hcard
+    rcases Classical.em
+        (∀ d : D, G.M.src (G.M.inv d) ∈ contactNeighbors (activeCorePts p) uOpt17 (G.M.src d))
+      with hall | hnot
+    · exact ⟨D, hfin, hdec, G, hall⟩
+    · push Not at hnot
+      obtain ⟨d, hd_noncontact⟩ := hnot
+      obtain ⟨G', hrot'⟩ := deleteEdge_geometricFaceMap hp G hrot d hd_noncontact
+      have hlt : Fintype.card {x : D // x ≠ d ∧ x ≠ G.M.inv d} < Fintype.card D :=
+        Fintype.card_subtype_lt (x := d) (by simp)
+      exact ih G' hrot' (by omega)
+
+/-- **Main Theorem (M5 Unit B-2)**: For any minimum-edge optimal 17-point spherical code `p`,
+there exists a finite connected combinatorial map `M` of Euler characteristic `2` on the
+active-vertex core `Fin (activeVertices p uOpt17).card` (in canonical bijection with
+`activeVertices p uOpt17` via `activeCoreEquiv p`) whose edges coincide with the contact edges
+of `p` at `uOpt17`, and whose face cycles bound strictly convex spherical polygons whose closed
+regions cover `S²` and whose open regions are pairwise disjoint across distinct faces. -/
+theorem exists_activeMap {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    ∃ (D : Type) (_ : Fintype D) (_ : DecidableEq D)
+      (M : CombMap (Fin (activeVertices p uOpt17).card) D),
+      (∀ i j : Fin (activeVertices p uOpt17).card,
+        (∃ d : D, M.src d = i ∧ M.src (M.inv d) = j) ↔
+          (activeCoreEquiv p j).1 ∈ contactNeighbors p uOpt17 (activeCoreEquiv p i).1) ∧
+      M.isConnected ∧
+      M.eulerChar = 2 ∧
+      (∀ d : D, StrictlyConvexSphPoly (faceCyclePoly (activeCorePts p) M d)) ∧
+      (⋃ d : D, faceClosedSet (activeCorePts p) M d) = Set.univ ∧
+      (∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
+        Disjoint (faceOpenSet (activeCorePts p) M d₁) (faceOpenSet (activeCorePts p) M d₂)) := by
+  let G₀ := initialGeometricFaceMap hp
+  have hrot₀ := initial_rotPolarOrdered hp
+  obtain ⟨D, hfin, hdec, G, hall⟩ :=
+    exists_activeMap_aux hp (Fintype.card (HullDart (activeCorePts p))) G₀ hrot₀ le_rfl
+  refine ⟨D, hfin, hdec, G.M, ?_, G.hconn, G.heuler, G.hface_convex, G.hface_cover,
+    G.hface_disjoint⟩
+  intro i j
+  rw [← activeCore_mem_contactNeighbors_iff p i j]
+  constructor
+  · rintro ⟨d, rfl, rfl⟩
+    exact hall d
+  · exact G.hcontact_sub i j
 
 end
 

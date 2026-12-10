@@ -3,7 +3,7 @@
 **Repository**: `yuiseki/TammesContactGraphs` (`main` branch)  
 **Target Milestone**: `tammes-17-M5` (`Status: READY`, canonical SHA-256 `3c0dc8ad26931fcc6c928c927a5b6110469eae17dc5d06553e84c57dd6d78416`)  
 **Governance Repo**: `yuiseki/LeanYuisekinLeftToSolve` (branch `agy/tammes-17-plan-and-m1-pilot`, PR #9 — **DO NOT MERGE**)  
-**Latest M5 Checkpoint**: Unit A (`ConvexHullTriangulation.lean`) and **Unit B-1 (`TammesContactGraphs/GlobalOpt/SphericalFaces.lean`, Checkpoints B-1a–B-1d: `glue_strictlyConvexSphPoly`, `glue_sphericalPolygon_closedSet_eq_union`)** are complete, built with `0` warnings, added to CI `BUILD_TARGETS`, and axiom-audited (`[propext, Classical.choice, Quot.sound]`, `23` M3/M4 + `82` M5 = `105` checks). Next step: Unit B-2 (non-contact edge deletion to `activeMap`).
+**Latest M5 Checkpoint**: Unit A (`ConvexHullTriangulation.lean`), Unit B-1 (`SphericalFaces.lean`, B-1a–B-1d), and **Unit B-2 (`TammesContactGraphs/GlobalOpt/SphericalFaces.lean`, Checkpoints B-2a–B-2f: `GeometricFaceMap`, `RotPolarOrdered`, `deleteEdge_geometricFaceMap`, `exists_activeMap`)** are complete, built with `0` warnings, and axiom-audited (`[propext, Classical.choice, Quot.sound]`, `23` M3/M4 + `97` M5 = `120` checks). Next step: Unit B-3 (face size bounds `3 ≤ L ≤ 7` and 3-connectivity).
 
 ---
 
@@ -42,7 +42,7 @@
   taskset -c 0,1 lake env lean scripts/AxiomsM5.lean
 ```
 
-*(Note on external dependency warning during `lake build`: replaying `.lake/packages/lean-geometric-rigidity/.../Goal.lean` emits `declaration uses sorry` warnings from that external package. Neither M3/M4 nor M5 theorems depend on `Goal.lean`; `scripts/Axioms.lean` and `scripts/AxiomsM5.lean` verify via `#guard_msgs` that all 111 headline theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)*
+*(Note on external dependency warning during `lake build`: replaying `.lake/packages/lean-geometric-rigidity/.../Goal.lean` emits `declaration uses sorry` warnings from that external package. Neither M3/M4 nor M5 theorems depend on `Goal.lean`; `scripts/Axioms.lean` and `scripts/AxiomsM5.lean` verify via `#guard_msgs` that all 120 headline theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)*
 
 ---
 
@@ -98,10 +98,14 @@
 | | **Sec 4b-2 (step 3b-2)**: `hullTriMap_facet_vertex_connected` | `3491–3550` | Audited (in `scripts/AxiomsM5.lean`) |
 | | **Sec 4b-2 (step 3c)**: `hullTriMap_isConnected` | `3552–3654` | Audited (in `scripts/AxiomsM5.lean`) |
 | | **Sec 4b-2 (step 4)**: `sum_surfaceAreaMeasure_triOpenSet_eq_four_pi`, `hullTriMap_area_angle_sum_eq`, `hullTriMap_euler_eq_two` | `3657–3811` | Audited (all `3` in `scripts/AxiomsM5.lean`) |
-| `GlobalOpt/SphericalFaces.lean` (`718`) | **Unit B-1a (Endpoint Support)**: `glue_endpoint_support_pos`, `glue_endpoint_support_pos_left`, `glue_shared_edge_last_support_pos`, `glue_shared_edge_first_support_pos` | `32–176` | Audited (all `4` in `scripts/AxiomsM5.lean`) |
+| `GlobalOpt/SphericalFaces.lean` (`2758`) | **Unit B-1a (Endpoint Support)**: `glue_endpoint_support_pos`, `glue_endpoint_support_pos_left`, `glue_shared_edge_last_support_pos`, `glue_shared_edge_first_support_pos` | `32–176` | Audited (all `4` in `scripts/AxiomsM5.lean`) |
 | | **Unit B-1b (Positive Crossing Cone)**: `glue_crossing_vec_span`, `glue_crossing_cone_pos`, `glue_shared_edge_crossing_cone_pos` | `182–333` | Audited (all `3` in `scripts/AxiomsM5.lean`) |
 | | **Unit B-1c (Global Strict Convexity)**: `gluePolyVertices`, `gluePolyVertices_edge_left`, `gluePolyVertices_edge_right`, `glue_edge_v1_pos_v2`, `glue_strictlyConvexSphPoly` | `340–578` | Audited (`glue_edge_v1_pos_v2`, `glue_strictlyConvexSphPoly`) |
 | | **Unit B-1d (Closed Region Equality)**: `closedSphericalPolygon`, `strictlyConvexSphPoly_vertex_mem_closed`, `closedSphericalPolygon_cone_subset`, `exists_gluePolyVertices_eq_v1`, `exists_gluePolyVertices_eq_v2`, `glue_sphericalPolygon_closedSet_eq_union` | `584–714` | Audited (`glue_sphericalPolygon_closedSet_eq_union`) |
+| | **Unit B-2a (Active Core & Initial Hull Map)**: `activeCoreEquiv`, `activeCorePts`, `activeCoreHullMap`, `activeCore_contact_edge_has_dart` | `720–930` | Audited (in `scripts/AxiomsM5.lean`) |
+| | **Unit B-2b (Open Polygons & GeometricFaceMap)**: `openSphericalPolygon`, `faceCyclePoly`, `faceClosedSet`, `faceOpenSet`, `GeometricFaceMap`, `initialGeometricFaceMap` | `932–1354` | Audited (in `scripts/AxiomsM5.lean`) |
+| | **Unit B-2c (Rotation Polar Order)**: `RotPolarOrdered`, `initial_rotPolarOrdered`, `deleteEdge_rot_eq`, `deleteEdge_rotPolarOrdered`, `merged_corner_pos_of_rotPolarOrdered` | `1356–2150` | Audited (in `scripts/AxiomsM5.lean`) |
+| | **Unit B-2d/e/f (Non-Contact Edge Deletion & `exists_activeMap`)**: `faceClosedSet_subset_open_of_not_bad`, `deleteEdge_geometricFaceMap`, `exists_activeMap` | `2152–2758` | Audited (all `3` in `scripts/AxiomsM5.lean`) |
 
 ### 3.2 Read-Only M3 & M4 Modules (Immutable)
 
@@ -133,7 +137,7 @@
 | Path (Lines) | Purpose | Line Highlights |
 |---|---|---|
 | `scripts/Axioms.lean` (`112`) | M3 (`10`) & M4 (`13`) `#guard_msgs` axiom checks | `#print axioms` on lines `22..112` |
-| `scripts/AxiomsM5.lean` (`357`) | M5 (`82`) `#guard_msgs` axiom checks across 6 `GlobalOpt` modules | `#print axioms` on lines `22..357` |
+| `scripts/AxiomsM5.lean` (`421`) | M5 (`97`) `#guard_msgs` axiom checks across 6 `GlobalOpt` modules | `#print axioms` on lines `22..421` |
 | `scripts/verify_m5_certificates.py` (`187`) | Rational generator/checker for M5 deg-11 Delsarte & geometric margins | `build_delsarte17_factored_poly` (`73`), `check_delsarte_certificate` (`98`) |
 | `scripts/screen_tammes17_counterexamples.py` (`212`) | Bounded Riesz + SLSQP counterexample screening (**NOT YET EXECUTED**) | `riesz_lbfgs_polish` (`69`), `slsqp_polish` (`107`), `main` (`142`) |
 | `scripts/run_in_shared_cgroup.sh` (`404`) | Locked cgroup wrapper (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, `10h` watchdog) | `BASELINE_PRIOR_CPU_SECONDS` (`123`) |
@@ -403,3 +407,9 @@ Measured via `/usr/bin/time -l` (macOS ARM64, Lean `4.35.0`, `-j 2`):
   - Cycle 8 `lake build TammesContactGraphs.GlobalOpt.SphericalFaces` (exit `0`, `3665/3665`, 0 warnings): wall `44.39 s`, CPU `19.00 s` (`11.11 s` user + `7.89 s` sys), max RSS `3,625,533,440 B` (`3457.6 MiB`), peak memory footprint `196,355,640 B` (`187.3 MiB`).
   - Axiom audit `lake env lean scripts/AxiomsM5.lean` (exit `0`, `94` checks): wall `9.11 s`, CPU `4.15 s` (`1.38 s` user + `2.77 s` sys), max RSS `3,286,384,640 B` (`3134.1 MiB`), peak memory footprint `133,473,584 B` (`127.3 MiB`).
   - Hygiene check `bash scripts/verify_lean_ci.sh hygiene` (exit `0`, `0` violations across `18` Lean files): wall `0.38 s`, CPU `0.23 s` (`0.22 s` user + `0.01 s` sys), max RSS `18,038,784 B` (`17.2 MiB`).
+- **Unit B-2d/e/f (`SphericalFaces.lean`: `faceClosedSet_subset_open_of_not_bad`, `deleteEdge_geometricFaceMap`, `exists_activeMap`, `LEAN_NUM_THREADS=2`, cumulative Unit B-2 Cycles 17–19)**:
+  - Cycle 17 `lake build TammesContactGraphs.GlobalOpt.SphericalFaces` (exit `1`): wall `50.76 s`, CPU `26.36 s` (`19.40 s` user + `6.96 s` sys), max RSS `3,657,236,480 B` (`3487.8 MiB`), peak memory footprint `198,878,800 B` (`189.7 MiB`).
+  - Cycle 18 `lake build TammesContactGraphs.GlobalOpt.SphericalFaces` (exit `1`): wall `75.94 s`, CPU `29.57 s` (`19.62 s` user + `9.95 s` sys), max RSS `3,646,586,880 B` (`3477.7 MiB`), peak memory footprint `198,846,200 B` (`189.6 MiB`).
+  - Cycle 19 `lake build TammesContactGraphs.GlobalOpt.SphericalFaces` (exit `0`, `3665/3665`, 0 warnings): wall `48.57 s`, CPU `22.04 s` (`13.72 s` user + `8.32 s` sys), max RSS `3,701,620,736 B` (`3530.1 MiB`), peak memory footprint `198,272,712 B` (`189.1 MiB`).
+  - Axiom audit `lake env lean scripts/AxiomsM5.lean` (exit `0`, `97` checks): wall `20.20 s`, CPU `5.41 s` (`1.54 s` user + `3.87 s` sys), max RSS `3,286,728,704 B` (`3134.5 MiB`), peak memory footprint `134,014,352 B` (`127.8 MiB`).
+  - Hygiene check `bash scripts/verify_lean_ci.sh hygiene` (exit `0`, `0` violations across `18` Lean files): wall `0.56 s` (script-reported `0.38 s`), CPU `0.28 s` (`0.25 s` user + `0.03 s` sys), max RSS `17,661,952 B` (`16.8 MiB`).

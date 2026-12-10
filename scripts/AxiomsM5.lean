@@ -406,3 +406,16 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.merged_corner_pos_of_rotPolarOrdered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms merged_corner_pos_of_rotPolarOrdered
+
+-- Unit B-2d/e/f: Non-Contact Edge Deletion & Active Contact Map Construction
+/-- info: 'TammesContactGraphs.GlobalOpt.faceClosedSet_subset_open_of_not_bad' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms faceClosedSet_subset_open_of_not_bad
+
+/-- info: 'TammesContactGraphs.GlobalOpt.deleteEdge_geometricFaceMap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms deleteEdge_geometricFaceMap
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_activeMap
