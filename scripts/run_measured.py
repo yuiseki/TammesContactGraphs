@@ -139,8 +139,11 @@ def render_summary(
     max_rss_mib = 0.0
     has_cpu = False
     has_rss = False
+    unmeasured_cpu_steps: List[str] = []
+    unmeasured_rss_steps: List[str] = []
 
     for r in records:
+        step = str(r.get("step", "unknown"))
         wall = r.get("wall_seconds")
         cpu = r.get("cpu_seconds")
         user_s = r.get("user_seconds")
@@ -152,26 +155,55 @@ def render_summary(
         if isinstance(cpu, (int, float)):
             total_cpu += float(cpu)
             has_cpu = True
+        else:
+            unmeasured_cpu_steps.append(step)
         if isinstance(rss, (int, float)):
             max_rss_mib = max(max_rss_mib, float(rss))
             has_rss = True
+        else:
+            unmeasured_rss_steps.append(step)
 
-        fmt_wall = f"{wall:.2f}" if isinstance(wall, (int, float)) else "—"
-        fmt_cpu = f"{cpu:.2f}" if isinstance(cpu, (int, float)) else "—"
-        fmt_user = f"{user_s:.2f}" if isinstance(user_s, (int, float)) else "—"
-        fmt_sys = f"{sys_s:.2f}" if isinstance(sys_s, (int, float)) else "—"
-        fmt_rss = f"{rss:.1f}" if isinstance(rss, (int, float)) else "—"
+        fmt_wall = f"{wall:.2f}" if isinstance(wall, (int, float)) else "N/A"
+        fmt_cpu = f"{cpu:.2f}" if isinstance(cpu, (int, float)) else "N/A (unmeasured)"
+        fmt_user = f"{user_s:.2f}" if isinstance(user_s, (int, float)) else "N/A"
+        fmt_sys = f"{sys_s:.2f}" if isinstance(sys_s, (int, float)) else "N/A"
+        fmt_rss = f"{rss:.1f}" if isinstance(rss, (int, float)) else "N/A (unmeasured)"
         lines.append(
-            f"| `{r.get('step', 'unknown')}` | `{r.get('exit_code', '?')}` | "
+            f"| `{step}` | `{r.get('exit_code', '?')}` | "
             f"{fmt_wall} | {fmt_cpu} | {fmt_user} | {fmt_sys} | {fmt_rss} |"
         )
 
+    if has_cpu:
+        total_cpu_str = (
+            f"**{total_cpu:.2f} (measured steps only)**"
+            if unmeasured_cpu_steps
+            else f"**{total_cpu:.2f}**"
+        )
+    else:
+        total_cpu_str = "**N/A (unmeasured)**"
+
+    if has_rss:
+        peak_rss_str = (
+            f"**{max_rss_mib:.1f} (measured steps only)**"
+            if unmeasured_rss_steps
+            else f"**{max_rss_mib:.1f}**"
+        )
+    else:
+        peak_rss_str = "**N/A (unmeasured)**"
+
     lines.append(
         f"| **Total / Peak** | — | **{total_wall:.2f}** | "
-        f"**{f'{total_cpu:.2f}' if has_cpu else '—'}** | — | — | "
-        f"**{f'{max_rss_mib:.1f}' if has_rss else '—'}** |"
+        f"{total_cpu_str} | — | — | {peak_rss_str} |"
     )
     lines.append("")
+    if unmeasured_cpu_steps or unmeasured_rss_steps:
+        unmeasured_list = ", ".join(
+            f"`{s}`" for s in sorted(set(unmeasured_cpu_steps + unmeasured_rss_steps))
+        )
+        lines.append(
+            f"_Note: CPU time and max RSS for {unmeasured_list} are unmeasured (`N/A`) "
+            f"and are excluded from—not treated as `0.00` in—the total/peak row._"
+        )
     lines.append(
         "_Note: GitHub Actions resource usage is tracked separately from the local Linux Stage 0 CPU ledger._"
     )

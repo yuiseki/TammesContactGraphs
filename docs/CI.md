@@ -44,10 +44,10 @@ lake build \
 
 ## 3. キャッシュ方針
 
-- **Mathlib 公式キャッシュを優先**: `leanprover/lean-action`（`auto-config: false`, `use-github-cache: false`, `use-mathlib-cache: true`）により Lean `v4.35.0` をセットアップし、公式 `lake exe cache get` を利用します。
+- **Mathlib 公式キャッシュを優先**: `leanprover/lean-action`（`auto-config: false`, `build: false`, `test: false`, `lint: false`, `use-github-cache: false`, `use-mathlib-cache: true`）により Lean `v4.35.0` をセットアップし、独自検証スクリプトと重複するビルド・テスト・リントを無効化したうえで公式 `lake exe cache get` のみを利用します。
 - **GitHub Actions キャッシュの対象**: 外部パッケージ（`.lake/packages`）のみを `actions/cache` でキャッシュします。キーには `runner.os`、`runner.arch`、`lean-toolchain`、`lakefile.toml`、`lake-manifest.json` のハッシュを含め、`restore-keys` による曖昧なフォールバックは行いません。
 - **自リポジトリ成果物はキャッシュしない**: `.lake/build` はキャッシュせず、ビルドステップ開始時に `rm -rf .lake/build` を実行して検証対象コミットから毎回再ビルドします。
-- **依存関係の不変性**: `lake update` は実行せず、依存準備直後に `git diff --exit-code -- lean-toolchain lakefile.toml lake-manifest.json` で固定ファイルの変更がないことを検証します。
+- **依存関係の不変性・実体照合**: `lake update` は実行せず、依存準備直後に `git diff --exit-code -- lean-toolchain lakefile.toml lake-manifest.json` で固定ファイルの無変更を確認するとともに、`.lake/packages` 配下の全外部パッケージの実際の Git HEAD が `lake-manifest.json` の `rev` と一致することを機械検証します。
 
 ## 4. 公理監査の方針
 
@@ -59,6 +59,7 @@ lake env lean scripts/AxiomsM5.lean  # M5: 68項目
 ```
 
 - 許可する公理は **`propext`、`Classical.choice`、`Quot.sound`** のみです。
+- `scripts/verify_lean_ci.sh axioms` は Lean 実行前に軽量な整合性検査を行い、`scripts/Axioms.lean`（23項目以上）と `scripts/AxiomsM5.lean`（68項目以上）の存在、`#guard_msgs` と `#print axioms` 件数の一致、および期待公理に標準 3 公理以外が含まれていないことを検証することで、監査スクリプトの削除や緩和を検出します。
 - 既存の `#guard_msgs` と `#print axioms` をそのまま実行し、不一致や `sorryAx`・`Lean.ofReduceBool`（`native_decide`）の混入があれば CI 全体を失敗させます。
 - `scripts/check_lean_hygiene.py` はコメント（`--` およびネストされた `/- ... -/`）と文字列リテラルを除外したうえで `sorry` / `admit` / `axiom` 宣言 / `native_decide`、および生テキスト内のローカル絶対パスを検出する補助検査です。
 - 監査項目の削除や緩和によって CI を通過させることは禁止します。
@@ -66,7 +67,7 @@ lake env lean scripts/AxiomsM5.lean  # M5: 68項目
 ## 5. リソース計測の方法
 
 - ジョブのタイムアウトは `timeout-minutes: 90`、Lean の並列度は `LEAN_NUM_THREADS=2` です。
-- `scripts/run_measured.py` が各ステップ（`hygiene`、`lake-build`、`axioms-m3m4`、`axioms-m5`）の経過時間（wall）、CPU 時間（user + sys）、最大 RSS（`resource.getrusage(RUSAGE_CHILDREN)`）を計測し、依存準備（`deps-setup`）の経過時間と合わせて `$RUNNER_TEMP/lean-verification-logs/metrics.jsonl` に記録します。
+- `scripts/run_measured.py` が各ステップ（`hygiene`、`lake-build`、`axioms-m3m4`、`axioms-m5`）の経過時間（wall）、CPU 時間（user + sys）、最大 RSS（`resource.getrusage(RUSAGE_CHILDREN)`）を計測し、依存準備（`deps-setup`）の経過時間と合わせて `$RUNNER_TEMP/lean-verification-logs/metrics.jsonl` に記録します。`deps-setup` の CPU 時間と最大 RSS は未計測（`N/A (unmeasured)`）として明示し、合計行でもゼロ扱いせず計測済みステップのみの値であることを注記します。
 - ステップ成否にかかわらず（`if: always()`）、Markdown サマリーを GitHub Actions の Job Summary（`$GITHUB_STEP_SUMMARY`）へ出力し、全ログと計測ファイルを Artifact（`lean-verification-logs-<run_id>-<attempt>`, 30日保持）として保存します。
 - GitHub Actions の計算資源はローカル Linux 環境の Stage 0 CPU 台帳（`outputs/raw/stage0_cpu_ledger.json`）とは完全に分離して管理し、CI からの自動コミットは行いません。
 

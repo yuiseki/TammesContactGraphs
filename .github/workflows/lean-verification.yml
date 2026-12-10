@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 90
     env:
       LEAN_NUM_THREADS: "2"
-      CI_LOG_DIR: ${{ runner.temp }}/lean-verification-logs
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -31,7 +30,10 @@ jobs:
           persist-credentials: false
 
       - name: Prepare CI log directory
-        run: mkdir -p "$CI_LOG_DIR"
+        run: |
+          LOG_DIR="${RUNNER_TEMP}/lean-verification-logs"
+          mkdir -p "$LOG_DIR"
+          echo "CI_LOG_DIR=${LOG_DIR}" >> "$GITHUB_ENV"
 
       - name: Cache external Lake packages only (never .lake/build)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -46,6 +48,9 @@ jobs:
         uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1.7.0
         with:
           auto-config: false
+          build: false
+          test: false
+          lint: false
           use-github-cache: false
           use-mathlib-cache: true
 
@@ -69,12 +74,12 @@ jobs:
         run: bash scripts/verify_lean_ci.sh axioms --log-dir "$CI_LOG_DIR"
 
       - name: Publish verification summary
-        if: always()
+        if: always() && env.CI_LOG_DIR != ''
         run: |
           bash scripts/verify_lean_ci.sh summary --log-dir "$CI_LOG_DIR" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload verification logs and metrics
-        if: always()
+        if: always() && env.CI_LOG_DIR != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lean-verification-logs-${{ github.run_id }}-${{ github.run_attempt }}

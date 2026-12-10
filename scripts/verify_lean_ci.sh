@@ -82,16 +82,42 @@ cmd_env_info() {
     echo "lean_num_threads=${LEAN_THREADS}"
     echo "manifest_dependencies:"
     python3 -c '
-import json
+import json, pathlib, subprocess, sys
+
 with open("lake-manifest.json", encoding="utf-8") as f:
     m = json.load(f)
+
+packages_dir = pathlib.Path(m.get("packagesDir", ".lake/packages"))
+errors = []
+
 for pkg in m.get("packages", []):
     kind = "inherited" if pkg.get("inherited") else "direct"
-    name = pkg.get("name")
-    rev = pkg.get("rev")
-    input_rev = pkg.get("inputRev")
-    url = pkg.get("url")
-    print(f"  - {name} ({kind}): rev={rev} inputRev={input_rev} url={url}")
+    name = pkg.get("name", "")
+    rev = pkg.get("rev", "")
+    input_rev = pkg.get("inputRev", "")
+    url = pkg.get("url", "")
+    pkg_type = pkg.get("type", "git")
+    dir_name = name.strip("«»")
+    pkg_path = packages_dir / dir_name
+
+    head = "N/A"
+    if pkg_type == "git":
+        if not pkg_path.is_dir():
+            head = "MISSING"
+            errors.append(f"{name}: package directory missing at {pkg_path}")
+        else:
+            head = subprocess.check_output(
+                ["git", "-C", str(pkg_path), "rev-parse", "HEAD"], text=True
+            ).strip()
+            if head != rev:
+                errors.append(f"{name}: git HEAD {head} != manifest rev {rev}")
+
+    print(f"  - {name} ({kind}): rev={rev} head={head} inputRev={input_rev} url={url}")
+
+if errors:
+    for err in errors:
+        print(f"ERROR: dependency revision check failed: {err}", file=sys.stderr)
+    sys.exit(1)
 '
   } | tee "$info_log"
 
@@ -120,7 +146,54 @@ cmd_build() {
       -- lake build "${BUILD_TARGETS[@]}"
 }
 
+verify_axiom_audit_scripts() {
+  python3 -c '
+import pathlib, re, sys
+
+ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+REQUIRED_MIN_CHECKS = {
+    "scripts/Axioms.lean": 23,
+    "scripts/AxiomsM5.lean": 68,
+}
+
+errors = []
+for rel_path, min_checks in REQUIRED_MIN_CHECKS.items():
+    p = pathlib.Path(rel_path)
+    if not p.is_file():
+        errors.append(f"{rel_path}: missing required axiom audit script")
+        continue
+    text = p.read_text(encoding="utf-8")
+    guards = len(re.findall(r"#guard_msgs\b", text))
+    prints = len(re.findall(r"#print\s+axioms\b", text))
+    if guards < min_checks or prints < min_checks:
+        errors.append(
+            f"{rel_path}: expected >= {min_checks} #guard_msgs/#print axioms checks, "
+            f"found guards={guards}, prints={prints}"
+        )
+    if guards != prints:
+        errors.append(
+            f"{rel_path}: mismatch between #guard_msgs ({guards}) and #print axioms ({prints})"
+        )
+    for m in re.finditer(r"depends on axioms:\s*\[([^\]]*)\]", text):
+        axioms = {a.strip() for a in m.group(1).split(",") if a.strip()}
+        disallowed = sorted(axioms - ALLOWED_AXIOMS)
+        if disallowed:
+            errors.append(
+                f"{rel_path}: disallowed axiom(s) permitted in #guard_msgs: {disallowed}"
+            )
+
+if errors:
+    for err in errors:
+        print(f"ERROR: axiom audit integrity check failed: {err}", file=sys.stderr)
+    sys.exit(1)
+
+print("Axiom audit script integrity check PASSED (M3/M4 >= 23, M5 >= 68, standard axioms only).")
+'
+}
+
 cmd_axioms() {
+  verify_axiom_audit_scripts
+
   env LEAN_NUM_THREADS="$LEAN_THREADS" \
     python3 scripts/run_measured.py \
       --step axioms-m3m4 \
