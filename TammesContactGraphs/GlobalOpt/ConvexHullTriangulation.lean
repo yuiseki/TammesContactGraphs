@@ -3374,3 +3374,115 @@ lemma iUnion_triClosedSet_eq_univ {n : ℕ} {q : Fin n → UnitSphere}
     (univ_diff_badSet_subset_iUnion_openTriangles hq_inj hball).trans
       (Set.iUnion_mono (triOpen_subset_triClosed hq_inj))
   exact Set.Subset.antisymm (Set.subset_univ _) (hdense.closure_eq ▸ closure_minimal hsub hclosed)
+
+/-- If two closed fan triangles intersect on the unit sphere, then their underlying convex-hull
+facets share at least one vertex. -/
+lemma triClosedSet_inter_nonempty_implies_facet_inter_nonempty {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q) {t₁ t₂ : HullTriangle q}
+    (hinter : (triClosedSet hq_inj t₁ ∩ triClosedSet hq_inj t₂).Nonempty) :
+    (t₁.facet ∩ t₂.facet).Nonempty := by
+  obtain ⟨r, hr1, hr2⟩ := hinter
+  obtain ⟨l₀, l₁, l₂, hl0, hl1, hl2, hreq1⟩ :=
+    mem_vertexSphericalTriangle_inCone (tri_isPositiveSphericalTriangle hq_inj t₁) hr1
+  obtain ⟨m₀, m₁, m₂, hm0, hm1, hm2, hreq2⟩ :=
+    mem_vertexSphericalTriangle_inCone (tri_isPositiveSphericalTriangle hq_inj t₂) hr2
+  set L := l₀ + l₁ + l₂
+  set M := m₀ + m₁ + m₂
+  have _hL : 0 < L := by
+    by_contra hle
+    push Not at hle
+    have hl00 : l₀ = 0 := by dsimp [L] at hle; linarith
+    have hl10 : l₁ = 0 := by dsimp [L] at hle; linarith
+    have hl20 : l₂ = 0 := by dsimp [L] at hle; linarith
+    rw [hl00, hl10, hl20, zero_smul, zero_smul, zero_smul, add_zero, add_zero] at hreq1
+    have hnorm := r.2
+    rw [hreq1, norm_zero] at hnorm
+    norm_num at hnorm
+  have hM : 0 < M := by
+    by_contra hle
+    push Not at hle
+    have hm00 : m₀ = 0 := by dsimp [M] at hle; linarith
+    have hm10 : m₁ = 0 := by dsimp [M] at hle; linarith
+    have hm20 : m₂ = 0 := by dsimp [M] at hle; linarith
+    rw [hm00, hm10, hm20, zero_smul, zero_smul, zero_smul, add_zero, add_zero] at hreq2
+    have hnorm := r.2
+    rw [hreq2, norm_zero] at hnorm
+    norm_num at hnorm
+  let u₁ := facetNormal t₁.hfacet
+  let h₁ := facetHeight t₁.hfacet
+  let u₂ := facetNormal t₂.hfacet
+  let h₂ := facetHeight t₂.hfacet
+  have h1_r1 : inner ℝ u₁.1 r.1 = L * h₁ := by
+    rw [hreq1, inner_add_right, inner_add_right, real_inner_smul_right, real_inner_smul_right,
+      real_inner_smul_right, facetNormal_eq t₁.hfacet (triV0_mem hq_inj t₁),
+      facetNormal_eq t₁.hfacet (triV1_mem hq_inj t₁),
+      facetNormal_eq t₁.hfacet (triV2_mem hq_inj t₁)]
+    dsimp [L, u₁, h₁]; ring
+  have h1_r2 : inner ℝ u₁.1 r.1 ≤ M * h₁ := by
+    rw [hreq2, inner_add_right, inner_add_right, real_inner_smul_right, real_inner_smul_right,
+      real_inner_smul_right]
+    have ha := mul_le_mul_of_nonneg_left (facetNormal_le t₁.hfacet (triV0 hq_inj t₂)) hm0
+    have hb := mul_le_mul_of_nonneg_left (facetNormal_le t₁.hfacet (triV1 hq_inj t₂)) hm1
+    have hc := mul_le_mul_of_nonneg_left (facetNormal_le t₁.hfacet (triV2 hq_inj t₂)) hm2
+    dsimp [M, u₁, h₁]; linarith
+  have h2_r2 : inner ℝ u₂.1 r.1 = M * h₂ := by
+    rw [hreq2, inner_add_right, inner_add_right, real_inner_smul_right, real_inner_smul_right,
+      real_inner_smul_right, facetNormal_eq t₂.hfacet (triV0_mem hq_inj t₂),
+      facetNormal_eq t₂.hfacet (triV1_mem hq_inj t₂),
+      facetNormal_eq t₂.hfacet (triV2_mem hq_inj t₂)]
+    dsimp [M, u₂, h₂]; ring
+  have h2_r1 : inner ℝ u₂.1 r.1 ≤ L * h₂ := by
+    rw [hreq1, inner_add_right, inner_add_right, real_inner_smul_right, real_inner_smul_right,
+      real_inner_smul_right]
+    have ha := mul_le_mul_of_nonneg_left (facetNormal_le t₂.hfacet (triV0 hq_inj t₁)) hl0
+    have hb := mul_le_mul_of_nonneg_left (facetNormal_le t₂.hfacet (triV1 hq_inj t₁)) hl1
+    have hc := mul_le_mul_of_nonneg_left (facetNormal_le t₂.hfacet (triV2 hq_inj t₁)) hl2
+    dsimp [L, u₂, h₂]; linarith
+  have hLM_eq : L = M := by
+    have hL_le : L ≤ M := by
+      have hh1 := facetHeight_pos t₁.hfacet
+      change inner ℝ u₁.1 r.1 = L * h₁ at h1_r1
+      nlinarith
+    have hM_le : M ≤ L := by
+      have hh2 := facetHeight_pos t₂.hfacet
+      change inner ℝ u₂.1 r.1 = M * h₂ at h2_r2
+      nlinarith
+    exact le_antisymm hL_le hM_le
+  have hcomb : m₀ * inner ℝ u₁.1 (q (triV0 hq_inj t₂)).1 +
+      m₁ * inner ℝ u₁.1 (q (triV1 hq_inj t₂)).1 +
+      m₂ * inner ℝ u₁.1 (q (triV2 hq_inj t₂)).1 = M * h₁ := by
+    rw [← hLM_eq, ← h1_r1, hreq2, inner_add_right, inner_add_right, real_inner_smul_right,
+      real_inner_smul_right, real_inner_smul_right]
+  have hta : 0 ≤ m₀ * (h₁ - inner ℝ u₁.1 (q (triV0 hq_inj t₂)).1) :=
+    mul_nonneg hm0 (sub_nonneg.mpr (facetNormal_le t₁.hfacet (triV0 hq_inj t₂)))
+  have htb : 0 ≤ m₁ * (h₁ - inner ℝ u₁.1 (q (triV1 hq_inj t₂)).1) :=
+    mul_nonneg hm1 (sub_nonneg.mpr (facetNormal_le t₁.hfacet (triV1 hq_inj t₂)))
+  have htc : 0 ≤ m₂ * (h₁ - inner ℝ u₁.1 (q (triV2 hq_inj t₂)).1) :=
+    mul_nonneg hm2 (sub_nonneg.mpr (facetNormal_le t₁.hfacet (triV2 hq_inj t₂)))
+  have hsum0 : m₀ * (h₁ - inner ℝ u₁.1 (q (triV0 hq_inj t₂)).1) +
+      m₁ * (h₁ - inner ℝ u₁.1 (q (triV1 hq_inj t₂)).1) +
+      m₂ * (h₁ - inner ℝ u₁.1 (q (triV2 hq_inj t₂)).1) = 0 := by
+    dsimp [M] at hcomb
+    linarith
+  have hpos_m : 0 < m₀ ∨ 0 < m₁ ∨ 0 < m₂ := by
+    by_contra hnot
+    push Not at hnot
+    dsimp [M] at hM
+    linarith
+  have hmem_of_eq : ∀ {v : Fin n}, inner ℝ u₁.1 (q v).1 = h₁ → v ∈ t₁.facet := by
+    intro v hv
+    by_contra hv_not
+    exact absurd hv (ne_of_lt (facetNormal_lt t₁.hfacet hv_not))
+  rcases hpos_m with hm0_pos | hm1_pos | hm2_pos
+  · have h0 : m₀ * (h₁ - inner ℝ u₁.1 (q (triV0 hq_inj t₂)).1) = 0 := by linarith
+    have heq : inner ℝ u₁.1 (q (triV0 hq_inj t₂)).1 = h₁ := by
+      rcases mul_eq_zero.mp h0 with h | h <;> linarith
+    exact ⟨triV0 hq_inj t₂, Finset.mem_inter.mpr ⟨hmem_of_eq heq, triV0_mem hq_inj t₂⟩⟩
+  · have h0 : m₁ * (h₁ - inner ℝ u₁.1 (q (triV1 hq_inj t₂)).1) = 0 := by linarith
+    have heq : inner ℝ u₁.1 (q (triV1 hq_inj t₂)).1 = h₁ := by
+      rcases mul_eq_zero.mp h0 with h | h <;> linarith
+    exact ⟨triV1 hq_inj t₂, Finset.mem_inter.mpr ⟨hmem_of_eq heq, triV1_mem hq_inj t₂⟩⟩
+  · have h0 : m₂ * (h₁ - inner ℝ u₁.1 (q (triV2 hq_inj t₂)).1) = 0 := by linarith
+    have heq : inner ℝ u₁.1 (q (triV2 hq_inj t₂)).1 = h₁ := by
+      rcases mul_eq_zero.mp h0 with h | h <;> linarith
+    exact ⟨triV2 hq_inj t₂, Finset.mem_inter.mpr ⟨hmem_of_eq heq, triV2_mem hq_inj t₂⟩⟩
