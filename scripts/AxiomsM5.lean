@@ -7,6 +7,7 @@ import TammesContactGraphs.GlobalOpt.SphericalFaces
 import TammesContactGraphs.GlobalOpt.ActiveMapConnectivity
 import TammesContactGraphs.GlobalOpt.SphericalPerimeter
 import TammesContactGraphs.GlobalOpt.RattlerFaces
+import TammesContactGraphs.GlobalOpt.Completeness
 
 /-!
 # M5 Axiom Audit (Completed Modules)
@@ -524,3 +525,21 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.rattler_mem_unique_six_or_seven_face' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rattler_mem_unique_six_or_seven_face
+
+/-! ## Completeness.lean (M5 Unit C) -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.tammes17_m5_universal_baseline' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms tammes17_m5_universal_baseline
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeMap_vertexDeg_eq_contactDeg' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeMap_vertexDeg_eq_contactDeg
+
+/-- info: 'TammesContactGraphs.GlobalOpt.admissibleL17_of_minEdgeOptimal17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms admissibleL17_of_minEdgeOptimal17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.tammes17_m5_integrated_completeness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms tammes17_m5_integrated_completeness
