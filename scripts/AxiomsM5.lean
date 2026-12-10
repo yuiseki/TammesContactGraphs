@@ -351,3 +351,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.glue_strictlyConvexSphPoly' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms glue_strictlyConvexSphPoly
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_sphericalPolygon_closedSet_eq_union' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_sphericalPolygon_closedSet_eq_union

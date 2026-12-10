@@ -10,6 +10,12 @@ remain strictly convex (`< π`):
 1. **Checkpoint B-1a (Endpoint Support)**:
    `glue_endpoint_support_pos`, `glue_endpoint_support_pos_left`,
    `glue_shared_edge_last_support_pos`, `glue_shared_edge_first_support_pos`.
+2. **Checkpoint B-1b (Positive Crossing Cone)**:
+   `glue_crossing_vec_span`, `glue_crossing_cone_pos`, `glue_shared_edge_crossing_cone_pos`.
+3. **Checkpoint B-1c (Global Strict Convexity)**:
+   `gluePolyVertices`, `glue_edge_v1_pos_v2`, `glue_strictlyConvexSphPoly`.
+4. **Checkpoint B-1d (Closed Region Equality)**:
+   `closedSphericalPolygon`, `glue_sphericalPolygon_closedSet_eq_union`.
 -/
 
 namespace TammesContactGraphs.GlobalOpt
@@ -570,6 +576,142 @@ lemma glue_strictlyConvexSphPoly {L₁ L₂ : ℕ}
           dsimp [j'] at hval
           omega
       exact hv₂.2 j j' hne1 hne2
+
+/-! ## Checkpoint B-1d: Closed Region Equality -/
+
+/-- Closed spherical polygon region defined as the intersection of closed inward half-spaces
+bounded by the oriented edges `v i → v (cycNext i)`. -/
+def closedSphericalPolygon {L : ℕ} (v : Fin L → UnitSphere) : Set UnitSphere :=
+  {r : UnitSphere | ∀ i : Fin L, 0 ≤ inner ℝ r.1 (sphericalCross (v i).1 (v (cycNext i)).1)}
+
+/-- Every vertex of a strictly convex spherical polygon lies in its closed region. -/
+lemma strictlyConvexSphPoly_vertex_mem_closed {L : ℕ} {v : Fin L → UnitSphere}
+    (hv : StrictlyConvexSphPoly v) (m : Fin L) :
+    v m ∈ closedSphericalPolygon v := by
+  intro i
+  by_cases hm1 : m = i
+  · rw [hm1, inner_left_cross_zero]
+  · by_cases hm2 : m = cycNext i
+    · rw [hm2, inner_right_cross_zero]
+    · exact (hv.2 i m hm1 hm2).le
+
+/-- A closed spherical polygon region is closed under `InSphericalCone3`. -/
+lemma closedSphericalPolygon_cone_subset {L : ℕ} {w : Fin L → UnitSphere}
+    {a b c r : UnitSphere}
+    (ha : a ∈ closedSphericalPolygon w) (hb : b ∈ closedSphericalPolygon w)
+    (hc : c ∈ closedSphericalPolygon w) (hcone : InSphericalCone3 a b c r) :
+    r ∈ closedSphericalPolygon w := by
+  rcases hcone with ⟨la, lb, lc, hla, hlb, hlc, hreq⟩
+  intro i
+  have hai := ha i
+  have hbi := hb i
+  have hci := hc i
+  rw [hreq, inner_add_left, inner_add_left, real_inner_smul_left, real_inner_smul_left,
+    real_inner_smul_left]
+  nlinarith
+
+/-- Every vertex of `v₁` appears in `gluePolyVertices`. -/
+lemma exists_gluePolyVertices_eq_v1 {L₁ L₂ : ℕ} (hL1 : 3 ≤ L₁) (hL2 : 3 ≤ L₂)
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hshared0 : v₁ ⟨0, by omega⟩ = v₂ ⟨1, by omega⟩) (i : Fin L₁) :
+    ∃ m : Fin (L₁ + L₂ - 2), gluePolyVertices hL1 hL2 v₁ v₂ m = v₁ i := by
+  by_cases hi0 : i.1 = 0
+  · refine ⟨⟨L₁ - 1, by omega⟩, ?_⟩
+    have h1 : gluePolyVertices hL1 hL2 v₁ v₂ ⟨L₁ - 1, by omega⟩ = v₂ ⟨1, by omega⟩ := by
+      rw [gluePolyVertices, dite_eq_right (by dsimp; omega)]
+      congr 1; ext; dsimp; omega
+    have h2 : v₁ i = v₁ ⟨0, by omega⟩ := congrArg v₁ (Fin.ext hi0)
+    rw [h1, h2, hshared0]
+  · refine ⟨⟨i.1 - 1, by omega⟩, ?_⟩
+    rw [gluePolyVertices, dite_eq_left (by dsimp; omega)]
+    congr 1; ext; dsimp; omega
+
+/-- Every vertex of `v₂` appears in `gluePolyVertices`. -/
+lemma exists_gluePolyVertices_eq_v2 {L₁ L₂ : ℕ} (hL1 : 3 ≤ L₁) (hL2 : 3 ≤ L₂)
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hshared1 : v₁ ⟨1, by omega⟩ = v₂ ⟨0, by omega⟩) (j : Fin L₂) :
+    ∃ m : Fin (L₁ + L₂ - 2), gluePolyVertices hL1 hL2 v₁ v₂ m = v₂ j := by
+  by_cases hj0 : j.1 = 0
+  · refine ⟨⟨0, by omega⟩, ?_⟩
+    have h1 : gluePolyVertices hL1 hL2 v₁ v₂ ⟨0, by omega⟩ = v₁ ⟨1, by omega⟩ := by
+      rw [gluePolyVertices, dite_eq_left (by dsimp; omega)]
+    have h2 : v₂ j = v₂ ⟨0, by omega⟩ := congrArg v₂ (Fin.ext hj0)
+    rw [h1, h2, hshared1]
+  · refine ⟨⟨L₁ - 1 + (j.1 - 1), by omega⟩, ?_⟩
+    rw [gluePolyVertices, dite_eq_right (by dsimp; omega)]
+    congr 1; ext; dsimp; omega
+
+/-- The closed spherical polygon region of the glued polygon `gluePolyVertices hv₁.1 hv₂.1 v₁ v₂`
+equals the union of the two closed spherical polygon regions `closedSphericalPolygon v₁` and
+`closedSphericalPolygon v₂`. -/
+lemma glue_sphericalPolygon_closedSet_eq_union {L₁ L₂ : ℕ}
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hv₁ : StrictlyConvexSphPoly v₁) (hv₂ : StrictlyConvexSphPoly v₂)
+    (hshared0 : v₁ ⟨0, by have := hv₁.1; omega⟩ = v₂ ⟨1, by have := hv₂.1; omega⟩)
+    (hshared1 : v₁ ⟨1, by have := hv₁.1; omega⟩ = v₂ ⟨0, by have := hv₂.1; omega⟩)
+    (hcorner_a : 0 < inner ℝ (v₂ ⟨2, by have := hv₂.1; omega⟩).1
+      (sphericalCross (v₁ ⟨L₁ - 1, by have := hv₁.1; omega⟩).1
+        (v₁ ⟨0, by have := hv₁.1; omega⟩).1))
+    (hcorner_b : 0 < inner ℝ (v₁ ⟨2, by have := hv₁.1; omega⟩).1
+      (sphericalCross (v₂ ⟨L₂ - 1, by have := hv₂.1; omega⟩).1
+        (v₂ ⟨0, by have := hv₂.1; omega⟩).1)) :
+    closedSphericalPolygon (gluePolyVertices hv₁.1 hv₂.1 v₁ v₂) =
+      closedSphericalPolygon v₁ ∪ closedSphericalPolygon v₂ := by
+  have hL1 : 3 ≤ L₁ := hv₁.1
+  have hL2 : 3 ≤ L₂ := hv₂.1
+  have hmerged := glue_strictlyConvexSphPoly hv₁ hv₂ hshared0 hshared1 hcorner_a hcorner_b
+  ext r
+  constructor
+  · intro hr
+    by_cases hsign : 0 ≤ inner ℝ r.1
+        (sphericalCross (v₁ ⟨0, by omega⟩).1 (v₁ ⟨1, by omega⟩).1)
+    · left
+      intro i
+      by_cases hi0 : i.1 = 0
+      · have hieq : i = ⟨0, by omega⟩ := Fin.ext hi0
+        have hnext0 : cycNext (⟨0, by omega⟩ : Fin L₁) = ⟨1, by omega⟩ := by
+          ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 1 < L₁)]
+        rw [hieq, hnext0]
+        exact hsign
+      · let k : Fin (L₁ + L₂ - 2) := ⟨i.1 - 1, by omega⟩
+        have hk : k.1 < L₁ - 1 := by dsimp [k]; omega
+        obtain ⟨hk_eq, hk_next⟩ := gluePolyVertices_edge_left hL1 hL2 hshared0 hk
+        have hki : (⟨k.1 + 1, by omega⟩ : Fin L₁) = i := by ext; dsimp [k]; omega
+        have hrk := hr k
+        rw [hk_eq, hk_next, hki] at hrk
+        exact hrk
+    · right
+      intro j
+      by_cases hj0 : j.1 = 0
+      · have hjeq : j = ⟨0, by omega⟩ := Fin.ext hj0
+        have hnext0 : cycNext (⟨0, by omega⟩ : Fin L₂) = ⟨1, by omega⟩ := by
+          ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 1 < L₂)]
+        rw [hjeq, hnext0, ← hshared0, ← hshared1, sphericalCross_anticomm_E3, inner_neg_right]
+        linarith
+      · let k : Fin (L₁ + L₂ - 2) := ⟨L₁ - 1 + (j.1 - 1), by omega⟩
+        have hk : ¬ k.1 < L₁ - 1 := by dsimp [k]; omega
+        obtain ⟨hk_eq, hk_next⟩ := gluePolyVertices_edge_right hL1 hL2 hshared1 hk
+        have hkj : (⟨k.1 - (L₁ - 1) + 1, by omega⟩ : Fin L₂) = j := by ext; dsimp [k]; omega
+        have hrk := hr k
+        rw [hk_eq, hk_next, hkj] at hrk
+        exact hrk
+  · rintro (hr₁ | hr₂)
+    · obtain ⟨k, _, hk2, hcone⟩ := in_strictlyConvexSphPoly_iff_fan_cone hv₁ r hr₁
+      have hv1_mem : ∀ i : Fin L₁,
+          v₁ i ∈ closedSphericalPolygon (gluePolyVertices hv₁.1 hv₂.1 v₁ v₂) := by
+        intro i
+        obtain ⟨m, hm⟩ := exists_gluePolyVertices_eq_v1 hL1 hL2 hshared0 i
+        rw [← hm]
+        exact strictlyConvexSphPoly_vertex_mem_closed hmerged m
+      exact closedSphericalPolygon_cone_subset (hv1_mem _) (hv1_mem k) (hv1_mem ⟨k.1 + 1, hk2⟩) hcone
+    · obtain ⟨k, _, hk2, hcone⟩ := in_strictlyConvexSphPoly_iff_fan_cone hv₂ r hr₂
+      have hv2_mem : ∀ j : Fin L₂,
+          v₂ j ∈ closedSphericalPolygon (gluePolyVertices hv₁.1 hv₂.1 v₁ v₂) := by
+        intro j
+        obtain ⟨m, hm⟩ := exists_gluePolyVertices_eq_v2 hL1 hL2 hshared1 j
+        rw [← hm]
+        exact strictlyConvexSphPoly_vertex_mem_closed hmerged m
+      exact closedSphericalPolygon_cone_subset (hv2_mem _) (hv2_mem k) (hv2_mem ⟨k.1 + 1, hk2⟩) hcone
 
 end
 
