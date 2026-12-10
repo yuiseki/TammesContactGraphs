@@ -4,6 +4,7 @@ import TammesContactGraphs.GlobalOpt.Normalization
 import TammesContactGraphs.GlobalOpt.CombinatorialMap
 import TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
 import TammesContactGraphs.GlobalOpt.SphericalFaces
+import TammesContactGraphs.GlobalOpt.ActiveMapConnectivity
 
 /-!
 # M5 Axiom Audit (Completed Modules)
@@ -419,3 +420,17 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_activeMap
+
+/-! ## ActiveMapConnectivity.lean (M5 Unit B-3) -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.strictlyConvexSphPoly_injective' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms strictlyConvexSphPoly_injective
+
+/-- info: 'TammesContactGraphs.GlobalOpt.vertex_simple_faces_of_strictlyConvex' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms vertex_simple_faces_of_strictlyConvex
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeMap_two_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeMap_two_connected
