@@ -1,0 +1,88 @@
+name: Lean Verification
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lean-verification:
+    name: Lean Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LEAN_NUM_THREADS: "2"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare CI log directory
+        run: |
+          LOG_DIR="${RUNNER_TEMP}/lean-verification-logs"
+          mkdir -p "$LOG_DIR"
+          echo "CI_LOG_DIR=${LOG_DIR}" >> "$GITHUB_ENV"
+
+      - name: Cache external Lake packages only (never .lake/build)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .lake/packages
+          key: lean-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}
+
+      - name: Record dependency setup start time
+        run: python3 -c "import time; print(time.time())" > "$CI_LOG_DIR/dep_start.txt"
+
+      - name: Install Lean toolchain and fetch Mathlib cache
+        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1.7.0
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+          use-mathlib-cache: true
+
+      - name: Record dependency setup duration and verify pinned files
+        run: |
+          DEP_WALL="$(python3 -c "import time, pathlib; start = float(pathlib.Path('$CI_LOG_DIR/dep_start.txt').read_text().strip()); print(f'{max(0.0, time.time() - start):.3f}')")"
+          python3 scripts/run_measured.py \
+            --step deps-setup \
+            --metrics-file "$CI_LOG_DIR/metrics.jsonl" \
+            --record-wall "$DEP_WALL" \
+            --exit-code 0
+          bash scripts/verify_lean_ci.sh env-info --log-dir "$CI_LOG_DIR"
+
+      - name: Run Lean source hygiene checks
+        run: bash scripts/verify_lean_ci.sh hygiene --log-dir "$CI_LOG_DIR"
+
+      - name: Build M3/M4 and M5 Lean targets
+        run: bash scripts/verify_lean_ci.sh build --log-dir "$CI_LOG_DIR"
+
+      - name: Audit Lean axioms (M3/M4 and M5)
+        run: bash scripts/verify_lean_ci.sh axioms --log-dir "$CI_LOG_DIR"
+
+      - name: Publish verification summary
+        if: always() && env.CI_LOG_DIR != ''
+        run: |
+          bash scripts/verify_lean_ci.sh summary --log-dir "$CI_LOG_DIR" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verification logs and metrics
+        if: always() && env.CI_LOG_DIR != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lean-verification-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.CI_LOG_DIR }}
+          if-no-files-found: warn
+          retention-days: 30

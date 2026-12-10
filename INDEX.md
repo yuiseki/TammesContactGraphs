@@ -132,6 +132,7 @@
 | `scripts/screen_tammes17_counterexamples.py` (`212`) | Bounded Riesz + SLSQP counterexample screening (**NOT YET EXECUTED**) | `riesz_lbfgs_polish` (`69`), `slsqp_polish` (`107`), `main` (`142`) |
 | `scripts/run_in_shared_cgroup.sh` (`404`) | Locked cgroup wrapper (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, `10h` watchdog) | `BASELINE_PRIOR_CPU_SECONDS` (`123`) |
 | `docs/M1_PROVENANCE.md`, `M1_STAGE0_AUDIT.md`, `M3_VERIFICATION.md`, `M4_VERIFICATION.md` | Verification reports for M1, M3, M4 | — |
+| `.github/workflows/lean-verification.yml`, `scripts/verify_lean_ci.sh`, `scripts/check_lean_hygiene.py`, `scripts/run_measured.py`, `docs/CI.md` | Independent GitHub Actions Lean verification CI, shared local/CI verification & hygiene scripts, and CI operations guide | Required check: `Lean Verification` |
 
 ---
 
