@@ -454,3 +454,19 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.face_sameCycle_of_adj_shared_vertices' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms face_sameCycle_of_adj_shared_vertices
+
+/-- info: 'TammesContactGraphs.GlobalOpt.face_boundary_avoid2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms face_boundary_avoid2
+
+/-- info: 'TammesContactGraphs.GlobalOpt.neighbors_connected_avoid2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms neighbors_connected_avoid2
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeMap_three_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeMap_three_connected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap_three_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_activeMap_three_connected

@@ -453,6 +453,399 @@ lemma face_sameCycle_of_adj_shared_vertices {m : ℕ} {D : Type} [Fintype D] [De
     (faceOpenSet_disjoint_faceClosedSet hface_convex hface_disjoint hnot1)
     hm_open hm_closed
 
+/-! ## Checkpoint B-3d: Combinatorial Two-Vertex Cut Lemma -/
+
+/-- Edge relation of `M` avoiding two vertices `u` and `v`. -/
+def Avoid2 {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) (u v : V) (x y : V) : Prop :=
+  x ≠ u ∧ x ≠ v ∧ y ≠ u ∧ y ≠ v ∧ ∃ d : D, M.src d = x ∧ M.src (M.inv d) = y
+
+lemma avoid2_symm {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) (u v : V) {x y : V} (h : Avoid2 M u v x y) : Avoid2 M u v y x := by
+  rcases h with ⟨hxu, hxv, hyu, hyv, d, hd1, hd2⟩
+  refine ⟨hyu, hyv, hxu, hxv, M.inv d, hd2, ?_⟩
+  calc M.src (M.inv (M.inv d)) = M.src ((M.inv * M.inv) d) := rfl
+    _ = M.src d := by rw [M.inv_inv, Equiv.Perm.one_apply]
+    _ = x := hd1
+
+lemma reflTransGen_avoid2_symm {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) (u v : V) {x y : V}
+    (h : Relation.ReflTransGen (Avoid2 M u v) x y) :
+    Relation.ReflTransGen (Avoid2 M u v) y x := by
+  induction h with
+  | refl => exact Relation.ReflTransGen.refl
+  | tail _ hstep ih =>
+    exact Relation.ReflTransGen.trans (Relation.ReflTransGen.single (avoid2_symm M u v hstep)) ih
+
+/-- Helper: cyclic-step index `(c.1 + n) % k` in `Fin k` (`0 < k`). -/
+private lemma fin_cycle_step_ne {k : ℕ} (hk : 0 < k) (i_bad : Fin k) (n : ℕ) (hn : n < k - 1) :
+    (⟨((cycNext i_bad).1 + n) % k, Nat.mod_lt _ hk⟩ : Fin k) ≠ i_bad := by
+  intro h
+  have hval : ((cycNext i_bad).1 + n) % k = i_bad.1 := congrArg Fin.val h
+  have hmod : ((cycNext i_bad).1 + n) % k = (i_bad.1 + (n + 1)) % k := by
+    dsimp [cycNext]
+    rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, add_assoc, add_comm 1 n]
+  rw [hmod] at hval
+  by_cases hlt : i_bad.1 + (n + 1) < k
+  · rw [Nat.mod_eq_of_lt hlt] at hval
+    omega
+  · have hsub : i_bad.1 + (n + 1) - k < k := by omega
+    rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt hsub] at hval
+    omega
+
+/-- In a finite cyclic sequence `Fin k` (`0 < k`), omitting at most one cyclic edge `i_bad → cycNext i_bad`
+leaves all elements connected under the symmetric reflexive-transitive closure. -/
+lemma reflTransGen_fin_cycle_omit_one_edge {k : ℕ} (hk : 0 < k) {R : Fin k → Fin k → Prop}
+    (hsym : ∀ i j, R i j → R j i)
+    (i_bad : Fin k) (hstep : ∀ i : Fin k, i ≠ i_bad → R i (cycNext i)) :
+    ∀ a b : Fin k, Relation.ReflTransGen R a b := by
+  let c : Fin k := cycNext i_bad
+  let f : ℕ → Fin k := fun n => ⟨(c.1 + n) % k, Nat.mod_lt _ hk⟩
+  have hf_succ : ∀ n : ℕ, f (n + 1) = cycNext (f n) := by
+    intro n
+    ext
+    dsimp [f, cycNext]
+    simp [← add_assoc, Nat.add_mod]
+  have hreach : ∀ n : ℕ, n < k → Relation.ReflTransGen R c (f n) := by
+    intro n
+    induction n with
+    | zero =>
+      intro _
+      have hf0 : f 0 = c := by ext; simp [f, Nat.mod_eq_of_lt c.2]
+      rw [hf0]
+    | succ n ih =>
+      intro hn
+      have hne : f n ≠ i_bad := fin_cycle_step_ne hk i_bad n (by omega)
+      rw [hf_succ n]
+      exact Relation.ReflTransGen.tail (ih (by omega)) (hstep (f n) hne)
+  have hall : ∀ x : Fin k, Relation.ReflTransGen R c x := by
+    intro x
+    let n : ℕ := if c.1 ≤ x.1 then x.1 - c.1 else x.1 + k - c.1
+    have hn : n < k := by dsimp [n]; split_ifs <;> omega
+    have hfx : f n = x := by
+      ext
+      dsimp [f, n]
+      split_ifs with hcx
+      · rw [show c.1 + (x.1 - c.1) = x.1 by omega, Nat.mod_eq_of_lt x.2]
+      · rw [show c.1 + (x.1 + k - c.1) = x.1 + k by omega, Nat.add_mod_right, Nat.mod_eq_of_lt x.2]
+    rw [← hfx]
+    exact hreach n hn
+  have hsym_rtg : ∀ x y : Fin k, Relation.ReflTransGen R x y → Relation.ReflTransGen R y x := by
+    intro x y h
+    induction h with
+    | refl => exact Relation.ReflTransGen.refl
+    | tail _ hxy ih => exact Relation.ReflTransGen.trans (Relation.ReflTransGen.single (hsym _ _ hxy)) ih
+  intro a b
+  exact Relation.ReflTransGen.trans (hsym_rtg c a (hall a)) (hall b)
+
+/-- In a finite cyclic sequence `Fin k` (`0 < k`), omitting one vertex `i_bad` and both incident
+cyclic edges leaves all remaining vertices connected under the symmetric reflexive-transitive
+closure. -/
+lemma reflTransGen_fin_cycle_omit_one_vertex {k : ℕ} (hk : 0 < k) {R : Fin k → Fin k → Prop}
+    (hsym : ∀ i j, R i j → R j i)
+    (i_bad : Fin k) (hstep : ∀ i : Fin k, i ≠ i_bad → cycNext i ≠ i_bad → R i (cycNext i)) :
+    ∀ a b : Fin k, a ≠ i_bad → b ≠ i_bad → Relation.ReflTransGen R a b := by
+  intro a b ha hb
+  by_cases hk1 : k = 1
+  · subst hk1
+    exact absurd (Subsingleton.elim a i_bad) ha
+  have hk2 : 2 ≤ k := by omega
+  let c : Fin k := cycNext i_bad
+  let f : ℕ → Fin k := fun n => ⟨(c.1 + n) % k, Nat.mod_lt _ hk⟩
+  have hf_succ : ∀ n : ℕ, f (n + 1) = cycNext (f n) := by
+    intro n
+    ext
+    dsimp [f, cycNext]
+    simp [← add_assoc, Nat.add_mod]
+  have hf_last : f (k - 1) = i_bad := by
+    ext
+    dsimp [f, c, cycNext]
+    rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod,
+      show i_bad.1 + 1 + (k - 1) = i_bad.1 + k by omega,
+      Nat.add_mod_right, Nat.mod_eq_of_lt i_bad.2]
+  have hreach : ∀ n : ℕ, n < k - 1 → Relation.ReflTransGen R c (f n) := by
+    intro n
+    induction n with
+    | zero =>
+      intro _
+      have hf0 : f 0 = c := by ext; simp [f, Nat.mod_eq_of_lt c.2]
+      rw [hf0]
+    | succ n ih =>
+      intro hn
+      have hne1 : f n ≠ i_bad := fin_cycle_step_ne hk i_bad n (by omega)
+      have hne2 : cycNext (f n) ≠ i_bad := by
+        rw [← hf_succ n]
+        exact fin_cycle_step_ne hk i_bad (n + 1) hn
+      rw [hf_succ n]
+      exact Relation.ReflTransGen.tail (ih (by omega)) (hstep (f n) hne1 hne2)
+  have hall : ∀ x : Fin k, x ≠ i_bad → Relation.ReflTransGen R c x := by
+    intro x hx
+    let n : ℕ := if c.1 ≤ x.1 then x.1 - c.1 else x.1 + k - c.1
+    have hn_lt : n < k := by dsimp [n]; split_ifs <;> omega
+    have hfx : f n = x := by
+      ext
+      dsimp [f, n]
+      split_ifs with hcx
+      · rw [show c.1 + (x.1 - c.1) = x.1 by omega, Nat.mod_eq_of_lt x.2]
+      · rw [show c.1 + (x.1 + k - c.1) = x.1 + k by omega, Nat.add_mod_right, Nat.mod_eq_of_lt x.2]
+    have hn_ne : n ≠ k - 1 := by
+      intro heq
+      rw [heq, hf_last] at hfx
+      exact hx hfx.symm
+    rw [← hfx]
+    exact hreach n (by omega)
+  have hsym_rtg : ∀ x y : Fin k, Relation.ReflTransGen R x y → Relation.ReflTransGen R y x := by
+    intro x y h
+    induction h with
+    | refl => exact Relation.ReflTransGen.refl
+    | tail _ hxy ih => exact Relation.ReflTransGen.trans (Relation.ReflTransGen.single (hsym _ _ hxy)) ih
+  exact Relation.ReflTransGen.trans (hsym_rtg c a (hall a ha)) (hall b hb)
+
+/-- Walking around a face boundary from `M.src (M.inv d)` to `M.src (M.inv (M.rot d))` avoids both
+`u = M.src d` (by vertex simplicity of the face) and `v` (assuming the face does not contain `v`). -/
+lemma face_boundary_avoid2 {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {M : CombMap (Fin m) D}
+    (hface_convex : ∀ d : D, StrictlyConvexSphPoly (faceCyclePoly q M d))
+    {u v : Fin m} {d : D} (hdu : M.src d = u)
+    (hno_v : ∀ y : D, M.facePerm.SameCycle d y → M.src y ≠ v) :
+    Relation.ReflTransGen (Avoid2 M u v) (M.src (M.inv d)) (M.src (M.inv (M.rot d))) := by
+  have hsimple := vertex_simple_faces_of_strictlyConvex hface_convex
+  have hL : 3 ≤ faceLen M d := (hface_convex d).1
+  have hsc_pow : ∀ k : ℕ, M.facePerm.SameCycle d ((M.facePerm ^ k) d) :=
+    fun k => ⟨(k : ℤ), by rw [zpow_natCast]⟩
+  have hwalk : ∀ k : ℕ, 1 ≤ k → k ≤ faceLen M d - 1 →
+      Relation.ReflTransGen (Avoid2 M u v)
+        (M.src (M.inv d)) (M.src ((M.facePerm ^ k) d)) := by
+    intro k hk1 hk2
+    induction k with
+    | zero => omega
+    | succ k ih =>
+      by_cases hk0 : k = 0
+      · subst hk0
+        rw [pow_one, src_facePerm_eq_src_inv]
+      · have hprev := ih (by omega) (by omega)
+        let x : D := (M.facePerm ^ k) d
+        let y : D := (M.facePerm ^ (k + 1)) d
+        have hxy : M.facePerm x = y := by
+          dsimp [x, y]
+          rw [pow_succ', Equiv.Perm.mul_apply]
+        have hx_ne_u : M.src x ≠ u := by
+          intro hxu
+          have hxd : d = x := hsimple d x (hsc_pow k) (hdu.trans hxu.symm)
+          have hinj := facePerm_pow_inj M d (i := ⟨0, by omega⟩) (j := ⟨k, by omega⟩)
+            (by simpa [x] using hxd)
+          have hval : (0 : ℕ) = k := congrArg Fin.val hinj
+          omega
+        have hy_ne_u : M.src y ≠ u := by
+          intro hyu
+          have hyd : d = y := hsimple d y (hsc_pow (k + 1)) (hdu.trans hyu.symm)
+          have hinj := facePerm_pow_inj M d (i := ⟨0, by omega⟩) (j := ⟨k + 1, by omega⟩)
+            (by simpa [y] using hyd)
+          have hval : (0 : ℕ) = k + 1 := congrArg Fin.val hinj
+          omega
+        have hx_ne_v : M.src x ≠ v := hno_v x (hsc_pow k)
+        have hy_ne_v : M.src y ≠ v := hno_v y (hsc_pow (k + 1))
+        have hstep : Avoid2 M u v (M.src x) (M.src y) := by
+          refine ⟨hx_ne_u, hx_ne_v, hy_ne_u, hy_ne_v, x, rfl, ?_⟩
+          rw [← src_facePerm_eq_src_inv M x, hxy]
+        exact Relation.ReflTransGen.tail hprev hstep
+  have hlast_eq : (M.facePerm ^ (faceLen M d - 1)) d = M.inv (M.rot d) := by
+    apply M.facePerm.injective
+    rw [← Equiv.Perm.mul_apply, ← pow_succ', show faceLen M d - 1 + 1 = faceLen M d by omega,
+      facePerm_pow_faceLen]
+    change d = M.rot.symm (M.inv (M.inv (M.rot d)))
+    have hinv2 : M.inv (M.inv (M.rot d)) = M.rot d := by
+      calc M.inv (M.inv (M.rot d)) = (M.inv * M.inv) (M.rot d) := rfl
+        _ = M.rot d := by rw [M.inv_inv, Equiv.Perm.one_apply]
+    rw [hinv2, Equiv.symm_apply_apply]
+  have hres := hwalk (faceLen M d - 1) (by omega) le_rfl
+  rwa [hlast_eq] at hres
+
+/-- All neighbors of `u` (other than `v`) are mutually reachable in `M` without visiting `u` or `v`. -/
+lemma neighbors_connected_avoid2 {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {M : CombMap (Fin m) D}
+    (hface_convex : ∀ d : D, StrictlyConvexSphPoly (faceCyclePoly q M d))
+    (hface_disjoint : ∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
+      Disjoint (faceOpenSet q M d₁) (faceOpenSet q M d₂))
+    {u v : Fin m} (huv : u ≠ v)
+    {d₁ d₂ : D} (hd1 : M.src d₁ = u) (hd2 : M.src d₂ = u)
+    (hv1 : M.src (M.inv d₁) ≠ v) (hv2 : M.src (M.inv d₂) ≠ v) :
+    Relation.ReflTransGen (Avoid2 M u v) (M.src (M.inv d₁)) (M.src (M.inv d₂)) := by
+  have hsimple := vertex_simple_faces_of_strictlyConvex hface_convex
+  have hprops := rot_pow_vertexDeg_props M d₁
+  rw [hd1] at hprops
+  let k : ℕ := M.vertexDeg u
+  have hk_pos : 0 < k := by
+    have hmem : d₁ ∈ Finset.univ.filter (fun d => M.src d = u) := by
+      simp [hd1]
+    exact Finset.card_pos.mpr ⟨d₁, hmem⟩
+  let dart : Fin k → D := fun i => (M.rot ^ i.1) d₁
+  have hdart_src : ∀ i : Fin k, M.src (dart i) = u := fun i => by
+    simpa [dart, hd1] using src_rot_pow M d₁ i.1
+  have hdart_inj : Function.Injective dart := fun i j h => hprops.2.1 i j h
+  have hdart_next : ∀ i : Fin k, dart (cycNext i) = M.rot (dart i) := by
+    intro i
+    dsimp [dart]
+    rw [cycNext_val_eq]
+    split_ifs with hlt
+    · rw [pow_succ', Equiv.Perm.mul_apply]
+    · have heq : i.1 + 1 = k := by omega
+      rw [pow_zero, Equiv.Perm.one_apply, ← Equiv.Perm.mul_apply, ← pow_succ', heq, hprops.1]
+  let R : Fin k → Fin k → Prop := fun i j =>
+    Relation.ReflTransGen (Avoid2 M u v) (M.src (M.inv (dart i))) (M.src (M.inv (dart j)))
+  have hR_symm : ∀ i j, R i j → R j i := fun _ _ h => reflTransGen_avoid2_symm M u v h
+  obtain ⟨i₁, hi1⟩ := (hprops.2.2 d₁).mp hd1
+  obtain ⟨i₂, hi2⟩ := (hprops.2.2 d₂).mp hd2
+  have hR_step : ∀ i : Fin k,
+      (∀ y : D, M.facePerm.SameCycle (dart i) y → M.src y ≠ v) →
+      R i (cycNext i) := by
+    intro i hno_v
+    dsimp [R]
+    rw [hdart_next i]
+    exact face_boundary_avoid2 hface_convex (hdart_src i) hno_v
+  have hrtg_to_R : ∀ {a b : Fin k}, Relation.ReflTransGen R a b → R a b := by
+    intro a b h
+    induction h with
+    | refl => exact Relation.ReflTransGen.refl
+    | tail _ hstep ih => exact Relation.ReflTransGen.trans ih hstep
+  have hgoal : R i₁ i₂ := by
+    by_cases hadj : ∃ d_uv : D, M.src d_uv = u ∧ M.src (M.inv d_uv) = v
+    · obtain ⟨d_uv, hdu, hdv⟩ := hadj
+      obtain ⟨i_v, hi_v⟩ := (hprops.2.2 d_uv).mp hdu
+      have hi1_ne : i₁ ≠ i_v := by
+        intro h; subst h
+        exact hv1 (by rw [← hi1, hi_v, hdv])
+      have hi2_ne : i₂ ≠ i_v := by
+        intro h; subst h
+        exact hv2 (by rw [← hi2, hi_v, hdv])
+      refine hrtg_to_R (reflTransGen_fin_cycle_omit_one_vertex hk_pos hR_symm i_v ?_ i₁ i₂
+        hi1_ne hi2_ne)
+      intro i hi_ne hnext_ne
+      apply hR_step i
+      intro y hsc hyv
+      have hor := face_sameCycle_of_adj_shared_vertices hface_convex hface_disjoint
+        hdu hdv (Equiv.Perm.SameCycle.refl _ _) hsc (hdart_src i) hyv
+      rcases hor with hsame1 | hsame2
+      · have heq : dart i = d_uv := hsimple (dart i) d_uv hsame1 ((hdart_src i).trans hdu.symm)
+        exact hi_ne (hdart_inj (heq.trans hi_v.symm))
+      · let z : D := M.rot.symm d_uv
+        have hfp_inv : M.facePerm (M.inv d_uv) = z := by
+          change M.rot.symm (M.inv (M.inv d_uv)) = M.rot.symm d_uv
+          have hinv2 : M.inv (M.inv d_uv) = d_uv := by
+            calc M.inv (M.inv d_uv) = (M.inv * M.inv) d_uv := rfl
+              _ = d_uv := by rw [M.inv_inv, Equiv.Perm.one_apply]
+          rw [hinv2]
+        have hsc_z : M.facePerm.SameCycle (dart i) z :=
+          hsame2.trans ⟨(1 : ℤ), by simpa using hfp_inv⟩
+        have hz_src : M.src z = u := by
+          have h : M.src (M.rot z) = M.src z := M.src_rot z
+          have hrz : M.rot z = d_uv := Equiv.apply_symm_apply M.rot d_uv
+          rw [hrz, hdu] at h
+          exact h.symm
+        have heq : dart i = z := hsimple (dart i) z hsc_z ((hdart_src i).trans hz_src.symm)
+        have hrot_eq : dart (cycNext i) = dart i_v := by
+          rw [hdart_next i, heq]
+          simpa [z, dart] using hi_v.symm
+        exact hnext_ne (hdart_inj hrot_eq)
+    · by_cases hex_bad : ∃ i_bad : Fin k, ∃ y : D, M.facePerm.SameCycle (dart i_bad) y ∧ M.src y = v
+      · obtain ⟨i_bad, y_bad, hsc_bad, hyv_bad⟩ := hex_bad
+        refine hrtg_to_R (reflTransGen_fin_cycle_omit_one_edge hk_pos hR_symm i_bad ?_ i₁ i₂)
+        intro i hi_ne
+        apply hR_step i
+        intro y hsc hyv
+        have hsame := face_sameCycle_of_nonadj_shared_vertices hface_convex hface_disjoint
+          huv hadj (Equiv.Perm.SameCycle.refl _ _) hsc (hdart_src i) hyv
+          (Equiv.Perm.SameCycle.refl _ _) hsc_bad (hdart_src i_bad) hyv_bad
+        have heq : dart i = dart i_bad :=
+          hsimple (dart i) (dart i_bad) hsame ((hdart_src i).trans (hdart_src i_bad).symm)
+        exact hi_ne (hdart_inj heq)
+      · push Not at hex_bad
+        refine hrtg_to_R (reflTransGen_fin_cycle_omit_one_edge hk_pos hR_symm ⟨0, hk_pos⟩ ?_ i₁ i₂)
+        intro i _
+        exact hR_step i (fun y hsc => hex_bad i y hsc)
+  dsimp [R, dart] at hgoal
+  rwa [hi1, hi2] at hgoal
+
+/-! ## Checkpoint B-3e: Integration (`activeMap_three_connected`) -/
+
+/-- From any path avoiding `v` starting at `x ≠ u` and ending at `u`, extract a neighbor `w` of `u`
+(`w ≠ v`) reachable from `x` while avoiding both `u` and `v`. -/
+private lemma exists_avoid2_to_neighbor_of_avoid1 {V D : Type}
+    [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) {u v : V} :
+    ∀ {x : V}, x ≠ u →
+      Relation.ReflTransGen
+        (fun a b => a ≠ v ∧ b ≠ v ∧ ∃ d : D, M.src d = a ∧ M.src (M.inv d) = b) x u →
+      ∃ d : D, M.src d = u ∧ M.src (M.inv d) ≠ v ∧
+        Relation.ReflTransGen (Avoid2 M u v) x (M.src (M.inv d)) := by
+  intro x hxu hpath
+  refine Relation.ReflTransGen.head_induction_on hpath (fun h => absurd rfl h) ?_ hxu
+  intro a b hstep _ ih hau
+  rcases hstep with ⟨hav, hbv, d, hda, hdb⟩
+  by_cases hbu : b = u
+  · subst hbu
+    refine ⟨M.inv d, hdb, ?_, ?_⟩
+    · have hinv2 : M.src (M.inv (M.inv d)) = a := by
+        calc M.src (M.inv (M.inv d)) = M.src ((M.inv * M.inv) d) := rfl
+          _ = M.src d := by rw [M.inv_inv, Equiv.Perm.one_apply]
+          _ = a := hda
+      rw [hinv2]
+      exact hav
+    · have hinv2 : M.src (M.inv (M.inv d)) = a := by
+        calc M.src (M.inv (M.inv d)) = M.src ((M.inv * M.inv) d) := rfl
+          _ = M.src d := by rw [M.inv_inv, Equiv.Perm.one_apply]
+          _ = a := hda
+      rw [hinv2]
+  · obtain ⟨d', hd'u, hd'v, hreach⟩ := ih hbu
+    exact ⟨d', hd'u, hd'v, Relation.ReflTransGen.head ⟨hau, hav, hbu, hbv, d, hda, hdb⟩ hreach⟩
+
+/-- **3-Connectivity of the Active Contact Map (M5 Unit B-3)**: Any connected combinatorial map on
+the active-vertex core of a minimum-edge optimal 17-point spherical code whose face cycles bound
+strictly convex spherical polygons with pairwise disjoint open interiors is 3-connected. -/
+theorem activeMap_three_connected {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p)
+    {D : Type} [Fintype D] [DecidableEq D]
+    (M : CombMap (Fin (activeVertices p uOpt17).card) D)
+    (hconn : M.isConnected)
+    (hface_convex : ∀ d : D, StrictlyConvexSphPoly (faceCyclePoly (activeCorePts p) M d))
+    (hface_disjoint : ∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
+      Disjoint (faceOpenSet (activeCorePts p) M d₁) (faceOpenSet (activeCorePts p) M d₂)) :
+    M.isThreeConnected := by
+  have hcard9 : 9 ≤ (activeVertices p uOpt17).card := (minEdge_optimal17_active_card_ge_nine hp).1
+  have hV4 : 4 ≤ Fintype.card (Fin (activeVertices p uOpt17).card) := by
+    simp only [Fintype.card_fin]
+    omega
+  have h2conn := activeMap_two_connected hp M hconn hface_convex
+  refine ⟨hV4, fun u v a b huv hau hav hbu hbv => ?_⟩
+  have h_au := h2conn.2 v a u hav huv
+  have h_bu := h2conn.2 v b u hbv huv
+  obtain ⟨d₁, hd1u, hd1v, hreach_a⟩ := exists_avoid2_to_neighbor_of_avoid1 M hau h_au
+  obtain ⟨d₂, hd2u, hd2v, hreach_b⟩ := exists_avoid2_to_neighbor_of_avoid1 M hbu h_bu
+  have h_nbrs := neighbors_connected_avoid2 hface_convex hface_disjoint huv hd1u hd2u hd1v hd2v
+  exact Relation.ReflTransGen.trans hreach_a
+    (Relation.ReflTransGen.trans h_nbrs (reflTransGen_avoid2_symm M u v hreach_b))
+
+/-- Bundled existence of the active contact map together with its 2-connectivity and 3-connectivity
+(for direct reuse in M5 Unit C). -/
+theorem exists_activeMap_three_connected {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    ∃ (D : Type) (_ : Fintype D) (_ : DecidableEq D)
+      (M : CombMap (Fin (activeVertices p uOpt17).card) D),
+      (∀ i j : Fin (activeVertices p uOpt17).card,
+        (∃ d : D, M.src d = i ∧ M.src (M.inv d) = j) ↔
+          (activeCoreEquiv p j).1 ∈ contactNeighbors p uOpt17 (activeCoreEquiv p i).1) ∧
+      M.isConnected ∧
+      M.isTwoConnected ∧
+      M.isThreeConnected ∧
+      M.eulerChar = 2 ∧
+      (∀ d : D, StrictlyConvexSphPoly (faceCyclePoly (activeCorePts p) M d)) ∧
+      (⋃ d : D, faceClosedSet (activeCorePts p) M d) = Set.univ ∧
+      (∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
+        Disjoint (faceOpenSet (activeCorePts p) M d₁) (faceOpenSet (activeCorePts p) M d₂)) := by
+  obtain ⟨D, hfin, hdec, M, hedge, hconn, heuler, hconv, hcover, hdisj⟩ := exists_activeMap hp
+  exact ⟨D, hfin, hdec, M, hedge, hconn,
+    activeMap_two_connected hp M hconn hconv,
+    activeMap_three_connected hp M hconn hconv hdisj,
+    heuler, hconv, hcover, hdisj⟩
+
 end
 
 end TammesContactGraphs.GlobalOpt
