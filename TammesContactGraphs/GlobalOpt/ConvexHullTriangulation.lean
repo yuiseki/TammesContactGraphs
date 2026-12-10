@@ -4,6 +4,7 @@ import LeanGeodesy.Spherical.TriangleAngle
 import LeanGeodesy.Spherical.SurfaceMeasure
 import LeanGeodesy.Spherical.Topology
 import Mathlib.Analysis.InnerProductSpace.Dual
+import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.Analysis.Normed.Module.HahnBanach
 
 /-!
@@ -3547,3 +3548,107 @@ lemma hullTriMap_facet_vertex_connected
   obtain ⟨i, rfl⟩ := facetCycle_surj hq_inj hS ha
   obtain ⟨j, rfl⟩ := facetCycle_surj hq_inj hS hb
   exact Relation.ReflTransGen.trans (hR_symm (hfrom0 i.1 i.2)) (hfrom0 j.1 j.2)
+
+/-- The combinatorial map `hullTriMap` is connected. -/
+lemma hullTriMap_isConnected
+    {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧
+      ∀ y : Danzer17.E3, ‖y‖ < ε →
+        y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (hullTriMap hq_inj hball).isConnected := by
+  have hcover := iUnion_triClosedSet_eq_univ hq_inj hball
+  obtain ⟨x₀⟩ := (inferInstance : Nonempty UnitSphere)
+  have hx₀ : x₀ ∈ ⋃ t : HullTriangle q, triClosedSet hq_inj t := hcover.symm ▸ Set.mem_univ x₀
+  obtain ⟨t₀, -⟩ := Set.mem_iUnion.mp hx₀
+  have : Nonempty (HullDart q) := ⟨⟨t₀, 0⟩⟩
+  apply CombMap.isConnected_of_vertex_connected (hullTriMap hq_inj hball)
+  intro a b
+  let E : Fin n → Fin n → Prop := fun u v =>
+    ∃ d : HullDart q,
+      (hullTriMap hq_inj hball).src d = u ∧
+      (hullTriMap hq_inj hball).src ((hullTriMap hq_inj hball).inv d) = v
+  let R : Fin n → Fin n → Prop := Relation.ReflTransGen E
+  change R a b
+  have hrank : 1 < Module.rank ℝ Danzer17.E3 := by
+    have hfin : Module.finrank ℝ Danzer17.E3 = 3 := finrank_euclideanSpace_fin
+    rw [← Module.finrank_eq_rank, hfin]
+    norm_cast
+  have hpre_sphere : IsPreconnected (Metric.sphere (0 : Danzer17.E3) 1) :=
+    isPreconnected_sphere hrank 0 1
+  have : PreconnectedSpace (Metric.sphere (0 : Danzer17.E3) 1) :=
+    isPreconnected_iff_preconnectedSpace.mp hpre_sphere
+  let toSphere : Metric.sphere (0 : Danzer17.E3) 1 → UnitSphere :=
+    fun x => ⟨x.1, by simp⟩
+  have hto_cont : Continuous toSphere := continuous_subtype_val.subtype_mk _
+  have hto_surj : Function.Surjective toSphere := fun y =>
+    ⟨⟨y.1, by simpa [Metric.mem_sphere, dist_zero_right] using y.2⟩, rfl⟩
+  have hpre_univ : IsPreconnected (Set.univ : Set UnitSphere) := by
+    rw [← hto_surj.range_eq, ← Set.image_univ]
+    exact isPreconnected_univ.image toSphere hto_cont.continuousOn
+  by_contra hab
+  let P : HullTriangle q → Prop := fun t => R a (triV0 hq_inj t)
+  let A : Set UnitSphere := ⋃ (t : HullTriangle q) (_ : P t), triClosedSet hq_inj t
+  let B : Set UnitSphere := ⋃ (t : HullTriangle q) (_ : ¬ P t), triClosedSet hq_inj t
+  have hA_closed : IsClosed A :=
+    isClosed_iUnion_of_finite fun t => isClosed_iUnion_of_finite fun _ =>
+      isClosed_triClosedSet hq_inj t
+  have hB_closed : IsClosed B :=
+    isClosed_iUnion_of_finite fun t => isClosed_iUnion_of_finite fun _ =>
+      isClosed_triClosedSet hq_inj t
+  have hAB_univ : A ∪ B = Set.univ := by
+    apply Set.Subset.antisymm (Set.subset_univ _)
+    intro x _
+    have hx : x ∈ ⋃ t : HullTriangle q, triClosedSet hq_inj t := hcover.symm ▸ Set.mem_univ x
+    obtain ⟨t, ht⟩ := Set.mem_iUnion.mp hx
+    by_cases hPt : P t
+    · exact Or.inl (Set.mem_iUnion₂.mpr ⟨t, hPt, ht⟩)
+    · exact Or.inr (Set.mem_iUnion₂.mpr ⟨t, hPt, ht⟩)
+  have hAB_disj : Disjoint A B := by
+    rw [Set.disjoint_left]
+    intro r hrA hrB
+    obtain ⟨t₁, hPt₁, hr₁⟩ := Set.mem_iUnion₂.mp hrA
+    obtain ⟨t₂, hPt₂, hr₂⟩ := Set.mem_iUnion₂.mp hrB
+    obtain ⟨v, hv⟩ :=
+      triClosedSet_inter_nonempty_implies_facet_inter_nonempty hq_inj ⟨r, hr₁, hr₂⟩
+    rw [Finset.mem_inter] at hv
+    have h1 : R (triV0 hq_inj t₁) v :=
+      hullTriMap_facet_vertex_connected hq_inj hball t₁.hfacet (triV0_mem hq_inj t₁) hv.1
+    have h2 : R v (triV0 hq_inj t₂) :=
+      hullTriMap_facet_vertex_connected hq_inj hball t₂.hfacet hv.2 (triV0_mem hq_inj t₂)
+    exact hPt₂ (Relation.ReflTransGen.trans hPt₁ (Relation.ReflTransGen.trans h1 h2))
+  have hv0_mem_closed : ∀ t : HullTriangle q, q (triV0 hq_inj t) ∈ triClosedSet hq_inj t := by
+    intro t
+    have hpos := tri_isPositiveSphericalTriangle hq_inj t
+    rw [triClosedSet, mem_vertexSphericalTriangle_iff hpos]
+    exact ⟨(inner_sphericalCross_self_left _ _).ge, hpos.1.le,
+      (inner_sphericalCross_self_right _ _).ge⟩
+  have hsrc_mem_facet : ∀ d : HullDart q, hullSrc hq_inj d ∈ d.tri.facet := by
+    intro d
+    rcases d with ⟨t, s⟩
+    fin_cases s
+    · simpa [hullSrc] using triV0_mem hq_inj t
+    · simpa [hullSrc] using triV1_mem hq_inj t
+    · simpa [hullSrc] using triV2_mem hq_inj t
+  obtain ⟨dₐ, hdₐ⟩ := hullSrc_surj hq_inj hball a
+  have hPa : P dₐ.tri := by
+    have ha_mem : a ∈ dₐ.tri.facet := hdₐ ▸ hsrc_mem_facet dₐ
+    exact hullTriMap_facet_vertex_connected hq_inj hball dₐ.tri.hfacet ha_mem
+      (triV0_mem hq_inj dₐ.tri)
+  have hA_ne : A.Nonempty :=
+    ⟨q (triV0 hq_inj dₐ.tri), Set.mem_iUnion₂.mpr ⟨dₐ.tri, hPa, hv0_mem_closed dₐ.tri⟩⟩
+  obtain ⟨dᵦ, hdᵦ⟩ := hullSrc_surj hq_inj hball b
+  have hPb : ¬ P dᵦ.tri := by
+    intro hP
+    have hb_mem : b ∈ dᵦ.tri.facet := hdᵦ ▸ hsrc_mem_facet dᵦ
+    have hconn : R (triV0 hq_inj dᵦ.tri) b :=
+      hullTriMap_facet_vertex_connected hq_inj hball dᵦ.tri.hfacet (triV0_mem hq_inj dᵦ.tri)
+        hb_mem
+    exact hab (Relation.ReflTransGen.trans hP hconn)
+  have hB_ne : B.Nonempty :=
+    ⟨q (triV0 hq_inj dᵦ.tri), Set.mem_iUnion₂.mpr ⟨dᵦ.tri, hPb, hv0_mem_closed dᵦ.tri⟩⟩
+  have hinter : (Set.univ ∩ (A ∩ B)).Nonempty :=
+    isPreconnected_closed_iff.mp hpre_univ A B hA_closed hB_closed (by rw [hAB_univ])
+      (by simpa using hA_ne) (by simpa using hB_ne)
+  obtain ⟨r, -, hrA, hrB⟩ := hinter
+  exact Set.disjoint_left.mp hAB_disj hrA hrB
