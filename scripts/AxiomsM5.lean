@@ -5,6 +5,7 @@ import TammesContactGraphs.GlobalOpt.CombinatorialMap
 import TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
 import TammesContactGraphs.GlobalOpt.SphericalFaces
 import TammesContactGraphs.GlobalOpt.ActiveMapConnectivity
+import TammesContactGraphs.GlobalOpt.SphericalPerimeter
 
 /-!
 # M5 Axiom Audit (Completed Modules)
@@ -470,3 +471,13 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap_three_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_activeMap_three_connected
+
+/-! ## SphericalPerimeter.lean (M5 Unit B-4 / B-5a) -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_open_hemisphere_center' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_open_hemisphere_center
+
+/-- info: 'TammesContactGraphs.GlobalOpt.pairwise_disjoint_hemisphereDisagreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms pairwise_disjoint_hemisphereDisagreement
