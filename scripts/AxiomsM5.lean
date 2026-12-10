@@ -300,3 +300,15 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_isConnected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms hullTriMap_isConnected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.sum_surfaceAreaMeasure_triOpenSet_eq_four_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sum_surfaceAreaMeasure_triOpenSet_eq_four_pi
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_area_angle_sum_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullTriMap_area_angle_sum_eq
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_euler_eq_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullTriMap_euler_eq_two
