@@ -393,3 +393,16 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.initialGeometricFaceMap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms initialGeometricFaceMap
+
+-- Unit B-2c: Rotation Polar Order & Merged Corner Positivity
+/-- info: 'TammesContactGraphs.GlobalOpt.initial_rotPolarOrdered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms initial_rotPolarOrdered
+
+/-- info: 'TammesContactGraphs.GlobalOpt.deleteEdge_rotPolarOrdered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms deleteEdge_rotPolarOrdered
+
+/-- info: 'TammesContactGraphs.GlobalOpt.merged_corner_pos_of_rotPolarOrdered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms merged_corner_pos_of_rotPolarOrdered

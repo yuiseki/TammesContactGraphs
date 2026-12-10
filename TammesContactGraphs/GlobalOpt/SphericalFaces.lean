@@ -1340,6 +1340,822 @@ noncomputable def initialGeometricFaceMap {p : Fin 17 → UnitSphere} (hp : IsMi
     rw [h1, h2]
     exact pairwise_disjoint_openTriangles hq_inj hne
 
+/-! ## Section 7: Rotation Polar Order & Merged Corner Positivity (Checkpoint B-2c) -/
+
+lemma src_eq_of_rot_sameCycle {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) {d₀ x : D} (h : M.rot.SameCycle d₀ x) : M.src x = M.src d₀ := by
+  rcases h with ⟨z, rfl⟩
+  have hpow : ∀ n : ℕ, M.src ((M.rot ^ n) d₀) = M.src d₀ := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih => rw [pow_succ', Equiv.Perm.mul_apply, M.src_rot, ih]
+  have hinv : ∀ y : D, M.src (M.rot.symm y) = M.src y := by
+    intro y
+    have := M.src_rot (M.rot.symm y)
+    simpa using this.symm
+  have hneg : ∀ n : ℕ, M.src ((M.rot ^ (-(n : ℤ))) d₀) = M.src d₀ := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      rw [Nat.cast_succ, neg_add, add_comm, zpow_add, Equiv.Perm.mul_apply, zpow_neg_one,
+        Equiv.Perm.inv_def, hinv, ih]
+  cases z with
+  | ofNat n => simpa [Int.ofNat_eq_natCast, zpow_natCast] using hpow n
+  | negSucc n =>
+    rw [Int.negSucc_eq]
+    have := hneg (n + 1)
+    push_cast at this
+    exact this
+
+lemma rotOrbit_eq_src_filter {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) (d₀ : D) :
+    (letI := Classical.decPred (fun x : D => M.rot.SameCycle d₀ x);
+      Finset.univ.filter (fun x => M.rot.SameCycle d₀ x)) =
+    Finset.univ.filter (fun x : D => M.src x = M.src d₀) := by
+  classical
+  ext x
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  exact ⟨src_eq_of_rot_sameCycle M, fun hsrc => M.rot_transitive d₀ x hsrc.symm⟩
+
+lemma rot_pow_vertexDeg_props {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) (d₀ : D) :
+    (M.rot ^ M.vertexDeg (M.src d₀)) d₀ = d₀ ∧
+    (∀ i j : Fin (M.vertexDeg (M.src d₀)), (M.rot ^ i.1) d₀ = (M.rot ^ j.1) d₀ → i = j) ∧
+    (∀ x : D, M.src x = M.src d₀ ↔ ∃ i : Fin (M.vertexDeg (M.src d₀)), (M.rot ^ i.1) d₀ = x) := by
+  have h := perm_pow_card_orbit M.rot d₀
+  dsimp only at h
+  have hcard : (letI := Classical.decPred (fun x : D => M.rot.SameCycle d₀ x)
+      Finset.univ.filter (fun x => M.rot.SameCycle d₀ x)).card = M.vertexDeg (M.src d₀) := by
+    rw [rotOrbit_eq_src_filter M d₀]
+    rfl
+  rw [hcard] at h
+  refine ⟨h.1, h.2.1, fun x => ?_⟩
+  rw [← h.2.2 x]
+  exact ⟨fun hx => M.rot_transitive d₀ x hx.symm, src_eq_of_rot_sameCycle M⟩
+
+lemma src_rot_pow {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) (d₀ : D) (k : ℕ) : M.src ((M.rot ^ k) d₀) = M.src d₀ := by
+  induction k with
+  | zero => simp
+  | succ k ih => rw [pow_succ', Equiv.Perm.mul_apply, M.src_rot, ih]
+
+/-- Positive (counter-clockwise) tangent-plane polar angle ordering of the outgoing darts around
+every vertex `v` in a combinatorial map `M` embedded via `q : Fin m → UnitSphere`. -/
+def RotPolarOrdered {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    (q : Fin m → UnitSphere) (M : CombMap (Fin m) D) : Prop :=
+  ∀ v : Fin m,
+    ∃ (e₁ e₂ : Danzer17.E3) (d₀ : D) (θ : Fin (M.vertexDeg v) → ℝ),
+      ‖e₁‖ = 1 ∧ ‖e₂‖ = 1 ∧
+      inner ℝ (q v).1 e₁ = 0 ∧ inner ℝ (q v).1 e₂ = 0 ∧ inner ℝ e₁ e₂ = 0 ∧
+      sphericalCross e₁ e₂ = (q v).1 ∧
+      (∀ y z : Danzer17.E3,
+        inner ℝ y e₁ * inner ℝ z e₁ + inner ℝ y e₂ * inner ℝ z e₂ =
+          inner ℝ y z - inner ℝ (q v).1 y * inner ℝ (q v).1 z) ∧
+      M.src d₀ = v ∧
+      (∀ i : Fin (M.vertexDeg v), θ i ∈ Set.Ico (0 : ℝ) (2 * Real.pi)) ∧
+      (∀ i j : Fin (M.vertexDeg v), i < j → θ i < θ j) ∧
+      (∀ i : Fin (M.vertexDeg v),
+        Real.cos (θ i) =
+          inner ℝ (sphericalTangent (q v) (q (M.src (M.inv ((M.rot ^ i.1) d₀))))) e₁ /
+            ‖sphericalTangent (q v) (q (M.src (M.inv ((M.rot ^ i.1) d₀))))‖) ∧
+      (∀ i : Fin (M.vertexDeg v),
+        Real.sin (θ i) =
+          inner ℝ (sphericalTangent (q v) (q (M.src (M.inv ((M.rot ^ i.1) d₀))))) e₂ /
+            ‖sphericalTangent (q v) (q (M.src (M.inv ((M.rot ^ i.1) d₀))))‖)
+
+lemma inner_sphericalTangent_of_orth {u a : UnitSphere} {e : Danzer17.E3}
+    (hue : inner ℝ u.1 e = 0) :
+    inner ℝ (sphericalTangent u a) e = inner ℝ a.1 e := by
+  simp only [sphericalTangent, inner_sub_left, inner_smul_left, RCLike.conj_to_real, hue,
+    mul_zero, sub_zero]
+
+/-- In a right-handed orthonormal tangent frame `(e₁, e₂)` at `u`, the triple product
+`⟪a, b × u⟫` equals `‖t_a‖ * ‖t_b‖ * sin (θ_b - θ_a)`. -/
+lemma inner_sphericalCross_frame_sin {u a b : UnitSphere} {e₁ e₂ : Danzer17.E3}
+    (he1 : ‖e₁‖ = 1) (he2 : ‖e₂‖ = 1)
+    (hue1 : inner ℝ u.1 e₁ = 0) (hue2 : inner ℝ u.1 e₂ = 0) (he12 : inner ℝ e₁ e₂ = 0)
+    (hcross : sphericalCross e₁ e₂ = u.1)
+    (hproj : ∀ y z : Danzer17.E3,
+      inner ℝ y e₁ * inner ℝ z e₁ + inner ℝ y e₂ * inner ℝ z e₂ =
+        inner ℝ y z - inner ℝ u.1 y * inner ℝ u.1 z)
+    {θ_a θ_b : ℝ}
+    (ha_cos : Real.cos θ_a = inner ℝ (sphericalTangent u a) e₁ / ‖sphericalTangent u a‖)
+    (ha_sin : Real.sin θ_a = inner ℝ (sphericalTangent u a) e₂ / ‖sphericalTangent u a‖)
+    (hb_cos : Real.cos θ_b = inner ℝ (sphericalTangent u b) e₁ / ‖sphericalTangent u b‖)
+    (hb_sin : Real.sin θ_b = inner ℝ (sphericalTangent u b) e₂ / ‖sphericalTangent u b‖) :
+    inner ℝ a.1 (sphericalCross b.1 u.1) =
+      ‖sphericalTangent u a‖ * ‖sphericalTangent u b‖ * Real.sin (θ_b - θ_a) := by
+  have hu1 : inner ℝ u.1 u.1 = 1 := by
+    rw [real_inner_self_eq_norm_sq, u.2, one_pow]
+  have he1_sq : inner ℝ e₁ e₁ = 1 := by
+    rw [real_inner_self_eq_norm_sq, he1, one_pow]
+  have he2_sq : inner ℝ e₂ e₂ = 1 := by
+    rw [real_inner_self_eq_norm_sq, he2, one_pow]
+  have hexpand : ∀ y : Danzer17.E3,
+      y = (inner ℝ u.1 y) • u.1 + (inner ℝ y e₁) • e₁ + (inner ℝ y e₂) • e₂ := by
+    intro y
+    set w := y - ((inner ℝ u.1 y) • u.1 + (inner ℝ y e₁) • e₁ + (inner ℝ y e₂) • e₂)
+    have hnorm : inner ℝ w w = 0 := by
+      have hpy := hproj y y
+      have he1u : inner ℝ e₁ u.1 = 0 := by rw [real_inner_comm]; exact hue1
+      have he2u : inner ℝ e₂ u.1 = 0 := by rw [real_inner_comm]; exact hue2
+      have he21 : inner ℝ e₂ e₁ = 0 := by rw [real_inner_comm]; exact he12
+      simp only [w, inner_sub_left, inner_sub_right, inner_add_left, inner_add_right,
+        inner_smul_left, inner_smul_right, RCLike.conj_to_real, hu1, he1_sq, he2_sq,
+        hue1, hue2, he12, he1u, he2u, he21]
+      rw [real_inner_comm e₁ y, real_inner_comm e₂ y, real_inner_comm y u.1] at hpy ⊢
+      linarith
+    have hw0 : w = 0 := inner_self_eq_zero.mp hnorm
+    exact sub_eq_zero.mp hw0
+  have htriple : inner ℝ a.1 (sphericalCross b.1 u.1) =
+      inner ℝ a.1 e₁ * inner ℝ b.1 e₂ - inner ℝ a.1 e₂ * inner ℝ b.1 e₁ := by
+    rw [inner_sphericalCross_triple']
+    conv_lhs => rw [hexpand a.1, hexpand b.1]
+    simp only [sphericalCross_add_left, sphericalCross_add_right, sphericalCross_smul_left,
+      sphericalCross_smul_right, inner_add_right, inner_smul_right,
+      inner_sphericalCross_self_left, inner_sphericalCross_self_right,
+      sphericalCross_self, inner_zero_right, mul_zero, add_zero, zero_add]
+    rw [sphericalCross_anticomm e₂ e₁, inner_neg_right, hcross, hu1]
+    ring
+  have hta_ne : ‖sphericalTangent u a‖ ≠ 0 := by
+    intro h0
+    rw [h0, div_zero] at ha_cos ha_sin
+    have h1 := Real.sin_sq_add_cos_sq θ_a
+    rw [ha_cos, ha_sin] at h1
+    norm_num at h1
+  have htb_ne : ‖sphericalTangent u b‖ ≠ 0 := by
+    intro h0
+    rw [h0, div_zero] at hb_cos hb_sin
+    have h1 := Real.sin_sq_add_cos_sq θ_b
+    rw [hb_cos, hb_sin] at h1
+    norm_num at h1
+  have ha1 : inner ℝ a.1 e₁ = ‖sphericalTangent u a‖ * Real.cos θ_a := by
+    rw [← inner_sphericalTangent_of_orth hue1, ha_cos, mul_div_cancel₀ _ hta_ne]
+  have ha2 : inner ℝ a.1 e₂ = ‖sphericalTangent u a‖ * Real.sin θ_a := by
+    rw [← inner_sphericalTangent_of_orth hue2, ha_sin, mul_div_cancel₀ _ hta_ne]
+  have hb1 : inner ℝ b.1 e₁ = ‖sphericalTangent u b‖ * Real.cos θ_b := by
+    rw [← inner_sphericalTangent_of_orth hue1, hb_cos, mul_div_cancel₀ _ htb_ne]
+  have hb2 : inner ℝ b.1 e₂ = ‖sphericalTangent u b‖ * Real.sin θ_b := by
+    rw [← inner_sphericalTangent_of_orth hue2, hb_sin, mul_div_cancel₀ _ htb_ne]
+  rw [htriple, ha1, ha2, hb1, hb2, Real.sin_sub]
+  ring
+
+/-- The initial convex-hull triangulation `activeCoreHullMap hp` satisfies `RotPolarOrdered`. -/
+lemma initial_rotPolarOrdered {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    RotPolarOrdered (activeCorePts p) (activeCoreHullMap hp) := by
+  let q := activeCorePts p
+  have hq_inj : Function.Injective q := activeCorePts_injective hp
+  have hball := activeCore_ball_subset_convexHull hp
+  let M := activeCoreHullMap hp
+  intro v
+  obtain ⟨d₀, hd₀_src⟩ := M.src_surj v
+  obtain ⟨e₁', e₂', he1', he2', hve1', hve2', he12', hcross', _, hproj'⟩ :=
+    exists_rightHanded_tangent_frame (q v)
+  have hdst_eq : ∀ d : HullDart q, M.src (M.inv d) = hullDst hq_inj d := fun d =>
+    (hullInvFun_spec hq_inj hball d).1
+  have hpos_tri : ∀ d : HullDart q, M.src d = v →
+      IsPositiveSphericalTriangle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d)) := by
+    intro d hd
+    have hsrc : hullSrc hq_inj d = v := hd
+    rw [← hsrc]
+    exact hullDart_tri_positive hq_inj d
+  have hex_phi : ∀ d : HullDart q, M.src d = v →
+      ∃ φ ∈ Set.Ico (0 : ℝ) (2 * Real.pi),
+        Real.cos φ = inner ℝ (q (hullDst hq_inj d)).1 e₁' /
+          ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖ ∧
+        Real.sin φ = inner ℝ (q (hullDst hq_inj d)).1 e₂' /
+          ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖ := by
+    intro d hd
+    exact exists_tangent_polarAngle (hpos_tri d hd).2.1 hproj'
+  choose φ hφ_mem hφ_cos hφ_sin using hex_phi
+  let φ₀ : ℝ := φ d₀ hd₀_src
+  let e₁ : Danzer17.E3 := Real.cos φ₀ • e₁' + Real.sin φ₀ • e₂'
+  let e₂ : Danzer17.E3 := (-Real.sin φ₀) • e₁' + Real.cos φ₀ • e₂'
+  have he1'_sq : inner ℝ e₁' e₁' = 1 := by rw [real_inner_self_eq_norm_sq, he1', one_pow]
+  have he2'_sq : inner ℝ e₂' e₂' = 1 := by rw [real_inner_self_eq_norm_sq, he2', one_pow]
+  have he21' : inner ℝ e₂' e₁' = 0 := by rw [real_inner_comm]; exact he12'
+  have he1 : ‖e₁‖ = 1 := by
+    have hsq : ‖e₁‖ ^ 2 = 1 := by
+      rw [← real_inner_self_eq_norm_sq]
+      simp only [e₁, inner_add_left, inner_add_right, inner_smul_left, inner_smul_right,
+        RCLike.conj_to_real, he1'_sq, he2'_sq, he12', he21']
+      have hsc := Real.sin_sq_add_cos_sq φ₀
+      nlinarith
+    nlinarith [norm_nonneg e₁]
+  have he2 : ‖e₂‖ = 1 := by
+    have hsq : ‖e₂‖ ^ 2 = 1 := by
+      rw [← real_inner_self_eq_norm_sq]
+      simp only [e₂, inner_add_left, inner_add_right, inner_smul_left, inner_smul_right,
+        RCLike.conj_to_real, he1'_sq, he2'_sq, he12', he21']
+      have hsc := Real.sin_sq_add_cos_sq φ₀
+      nlinarith
+    nlinarith [norm_nonneg e₂]
+  have hve1 : inner ℝ (q v).1 e₁ = 0 := by
+    simp only [e₁, inner_add_right, inner_smul_right, hve1', hve2', mul_zero, add_zero]
+  have hve2 : inner ℝ (q v).1 e₂ = 0 := by
+    simp only [e₂, inner_add_right, inner_smul_right, hve1', hve2', mul_zero, add_zero]
+  have he12 : inner ℝ e₁ e₂ = 0 := by
+    simp only [e₁, e₂, inner_add_left, inner_add_right, inner_smul_left, inner_smul_right,
+      RCLike.conj_to_real, he1'_sq, he2'_sq, he12', he21']
+    ring
+  have hcross : sphericalCross e₁ e₂ = (q v).1 := by
+    simp only [e₁, e₂, sphericalCross_add_left, sphericalCross_add_right,
+      sphericalCross_smul_left, sphericalCross_smul_right, sphericalCross_self, smul_zero,
+      add_zero, zero_add]
+    rw [sphericalCross_anticomm e₂' e₁', smul_neg, hcross', smul_neg, neg_smul, neg_neg,
+      smul_smul, smul_smul, ← add_smul]
+    have hsc : Real.sin φ₀ * Real.sin φ₀ + Real.cos φ₀ * Real.cos φ₀ = 1 := by
+      have := Real.sin_sq_add_cos_sq φ₀; nlinarith
+    rw [hsc, one_smul]
+  have hproj : ∀ y z : Danzer17.E3,
+      inner ℝ y e₁ * inner ℝ z e₁ + inner ℝ y e₂ * inner ℝ z e₂ =
+        inner ℝ y z - inner ℝ (q v).1 y * inner ℝ (q v).1 z := by
+    intro y z
+    rw [← hproj' y z]
+    simp only [e₁, e₂, inner_add_right, inner_smul_right]
+    have hring :
+        (Real.cos φ₀ * inner ℝ y e₁' + Real.sin φ₀ * inner ℝ y e₂') *
+            (Real.cos φ₀ * inner ℝ z e₁' + Real.sin φ₀ * inner ℝ z e₂') +
+          (-Real.sin φ₀ * inner ℝ y e₁' + Real.cos φ₀ * inner ℝ y e₂') *
+            (-Real.sin φ₀ * inner ℝ z e₁' + Real.cos φ₀ * inner ℝ z e₂') =
+        (Real.sin φ₀ ^ 2 + Real.cos φ₀ ^ 2) *
+          (inner ℝ y e₁' * inner ℝ z e₁' + inner ℝ y e₂' * inner ℝ z e₂') := by ring
+    rw [hring, Real.sin_sq_add_cos_sq, one_mul]
+  let α : HullDart q → ℝ := fun d =>
+    sphericalInteriorAngle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d))
+  let k : ℕ := M.vertexDeg v
+  let θ : Fin k → ℝ := fun i => ∑ j ∈ Finset.range i.1, α ((M.rot ^ j) d₀)
+  have hsrc_pow : ∀ n : ℕ, M.src ((M.rot ^ n) d₀) = v := fun n =>
+    (src_rot_pow M d₀ n).trans hd₀_src
+  have hrot_dst : ∀ d : HullDart q, hullDst hq_inj (M.rot d) = hullThird hq_inj d := fun d =>
+    hullDst_rot hq_inj hball d
+  have hstep : ∀ n : ℕ,
+      0 < α ((M.rot ^ n) d₀) ∧
+      ∃ m : ℤ, α ((M.rot ^ n) d₀) =
+        φ ((M.rot ^ (n + 1)) d₀) (hsrc_pow (n + 1)) - φ ((M.rot ^ n) d₀) (hsrc_pow n) +
+          (m : ℝ) * (2 * Real.pi) := by
+    intro n
+    set dn := (M.rot ^ n) d₀
+    have hdn_src : M.src dn = v := hsrc_pow n
+    have hnext_eq : (M.rot ^ (n + 1)) d₀ = M.rot dn := by
+      rw [pow_succ', Equiv.Perm.mul_apply]
+    have hdst_next : hullDst hq_inj ((M.rot ^ (n + 1)) d₀) = hullThird hq_inj dn := by
+      rw [hnext_eq]; exact hrot_dst dn
+    have hc_cos := hφ_cos ((M.rot ^ (n + 1)) d₀) (hsrc_pow (n + 1))
+    have hc_sin := hφ_sin ((M.rot ^ (n + 1)) d₀) (hsrc_pow (n + 1))
+    rw [hdst_next] at hc_cos hc_sin
+    have hs := positiveSphericalTriangle_interiorAngle_step (hpos_tri dn hdn_src)
+      hcross' hproj' (hφ_cos dn hdn_src) (hφ_sin dn hdn_src) hc_cos hc_sin
+    exact ⟨hs.1, hs.2.2⟩
+  have hsum_eq : (∑ j ∈ Finset.range k, α ((M.rot ^ j) d₀)) = 2 * Real.pi := by
+    have hbij := rot_pow_vertexDeg_props M d₀
+    rw [hd₀_src] at hbij
+    have himg : Finset.univ.filter (fun d : HullDart q => hullSrc hq_inj d = v) =
+        Finset.univ.image (fun i : Fin k => (M.rot ^ i.1) d₀) := by
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+      exact hbij.2.2 x
+    have htot := hullTriMap_vertex_angle_sum_eq_two_pi hq_inj hball v
+    rw [himg, Finset.sum_image (fun a _ b _ h => hbij.2.1 a b h)] at htot
+    rw [← Fin.sum_univ_eq_sum_range (fun j => α ((M.rot ^ j) d₀)) k]
+    exact htot
+  have hθ_nonneg : ∀ i : Fin k, 0 ≤ θ i := fun i =>
+    Finset.sum_nonneg fun j _ => le_of_lt (hstep j).1
+  have hrange_lt : ∀ {a b : ℕ}, a < b →
+      (∑ j ∈ Finset.range a, α ((M.rot ^ j) d₀)) < ∑ j ∈ Finset.range b, α ((M.rot ^ j) d₀) := by
+    intro a b hab
+    have hsub : Finset.range a ⊆ Finset.range b := Finset.range_mono (le_of_lt hab)
+    rw [← Finset.sum_sdiff hsub]
+    have hpos_diff : 0 < ∑ j ∈ Finset.range b \ Finset.range a, α ((M.rot ^ j) d₀) := by
+      refine Finset.sum_pos' (fun j _ => le_of_lt (hstep j).1) ⟨a, ?_, (hstep a).1⟩
+      simp [hab]
+    linarith
+  have hθ_lt : ∀ i : Fin k, θ i < 2 * Real.pi := fun i => by
+    rw [← hsum_eq]; exact hrange_lt i.2
+  have hθ_strict : ∀ i j : Fin k, i < j → θ i < θ j := fun i j hij =>
+    hrange_lt hij
+  have hθ_mod : ∀ n : ℕ, ∃ m : ℤ,
+      (∑ j ∈ Finset.range n, α ((M.rot ^ j) d₀)) =
+        (φ ((M.rot ^ n) d₀) (hsrc_pow n) - φ₀) + (m : ℝ) * (2 * Real.pi) := by
+    intro n
+    induction n with
+    | zero =>
+      refine ⟨0, ?_⟩
+      simp [φ₀]
+    | succ n ih =>
+      obtain ⟨m₁, hm₁⟩ := ih
+      obtain ⟨m₂, hm₂⟩ := (hstep n).2
+      refine ⟨m₁ + m₂, ?_⟩
+      rw [Finset.sum_range_succ, hm₁, hm₂]
+      push_cast
+      ring
+  refine ⟨e₁, e₂, d₀, θ, he1, he2, hve1, hve2, he12, hcross, hproj, hd₀_src,
+    fun i => ⟨hθ_nonneg i, hθ_lt i⟩, hθ_strict, ?_, ?_⟩
+  · intro i
+    obtain ⟨m, hm⟩ := hθ_mod i.1
+    change Real.cos (∑ j ∈ Finset.range i.1, α ((M.rot ^ j) d₀)) = _
+    rw [hm, Real.cos_add_int_mul_two_pi, Real.cos_sub, hdst_eq,
+      hφ_cos _ (hsrc_pow i.1), hφ_sin _ (hsrc_pow i.1),
+      inner_sphericalTangent_of_orth hve1]
+    simp only [e₁, inner_add_right, inner_smul_right]
+    ring
+  · intro i
+    obtain ⟨m, hm⟩ := hθ_mod i.1
+    change Real.sin (∑ j ∈ Finset.range i.1, α ((M.rot ^ j) d₀)) = _
+    rw [hm, Real.sin_add_int_mul_two_pi, Real.sin_sub, hdst_eq,
+      hφ_cos _ (hsrc_pow i.1), hφ_sin _ (hsrc_pow i.1),
+      inner_sphericalTangent_of_orth hve2]
+    simp only [e₂, inner_add_right, inner_smul_right]
+    ring
+
+/-- Explicit characterization of `M'.rot` after deleting a non-loop edge `{d, M.inv d}`,
+derived directly from `M'.src`, `M'.inv`, and `M'.facePerm`. -/
+lemma deleteEdge_rot_eq {V D : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    (M : CombMap V D) (d : D) (_hloop : M.src d ≠ M.src (M.inv d))
+    (M' : CombMap V {x : D // x ≠ d ∧ x ≠ M.inv d})
+    (hinv : ∀ x : {x : D // x ≠ d ∧ x ≠ M.inv d}, (M'.inv x).1 = M.inv x.1)
+    (hfp : ∀ x : {x : D // x ≠ d ∧ x ≠ M.inv d},
+      (M'.facePerm x).1 =
+        if M.facePerm x.1 = d then M.facePerm (M.inv d)
+        else if M.facePerm x.1 = M.inv d then M.facePerm d
+        else M.facePerm x.1)
+    (y : {x : D // x ≠ d ∧ x ≠ M.inv d}) :
+    (M'.rot y).1 =
+      if M.rot y.1 = d then M.rot d
+      else if M.rot y.1 = M.inv d then M.rot (M.inv d)
+      else M.rot y.1 := by
+  have hinv_inv : ∀ x : D, M.inv (M.inv x) = x := fun x => by
+    calc M.inv (M.inv x) = (M.inv * M.inv) x := rfl
+      _ = x := by rw [M.inv_inv, Equiv.Perm.one_apply]
+  have hfp_inv : ∀ x : D, M.facePerm (M.inv x) = M.rot.symm x := fun x => by
+    change M.rot.symm (M.inv (M.inv x)) = M.rot.symm x
+    rw [hinv_inv]
+  have hfp'_inv : ∀ z : {x : D // x ≠ d ∧ x ≠ M.inv d},
+      M'.facePerm (M'.inv z) = M'.rot.symm z := fun z => by
+    change M'.rot.symm (M'.inv (M'.inv z)) = M'.rot.symm z
+    have h1 : M'.inv (M'.inv z) = z := by
+      calc M'.inv (M'.inv z) = (M'.inv * M'.inv) z := rfl
+        _ = z := by rw [M'.inv_inv, Equiv.Perm.one_apply]
+    rw [h1]
+  set z := M'.rot y
+  have hy_eq : y.1 = (M'.rot.symm z).1 := by simp [z]
+  have hstep : (M'.rot.symm z).1 =
+      if M.rot.symm z.1 = d then M.rot.symm d
+      else if M.rot.symm z.1 = M.inv d then M.rot.symm (M.inv d)
+      else M.rot.symm z.1 := by
+    rw [← hfp'_inv z, hfp (M'.inv z), hinv z, hfp_inv z.1, hfp_inv d]
+    have hfd : M.facePerm d = M.rot.symm (M.inv d) := rfl
+    rw [hfd]
+  rw [← hy_eq] at hstep
+  by_cases h1 : M.rot.symm z.1 = d
+  · rw [ite_eq_left h1] at hstep
+    have hmy : M.rot y.1 = d := by rw [hstep]; simp
+    have hzd : z.1 = M.rot d := (Equiv.symm_apply_eq M.rot).mp h1
+    rw [ite_eq_left hmy, hzd]
+  · rw [ite_eq_right h1] at hstep
+    by_cases h2 : M.rot.symm z.1 = M.inv d
+    · rw [ite_eq_left h2] at hstep
+      have hmy : M.rot y.1 = M.inv d := by rw [hstep]; simp
+      have hmy_ne : M.rot y.1 ≠ d := by rw [hmy]; exact M.inv_ne d
+      have hze : z.1 = M.rot (M.inv d) := (Equiv.symm_apply_eq M.rot).mp h2
+      rw [ite_eq_right hmy_ne, ite_eq_left hmy, hze]
+    · rw [ite_eq_right h2] at hstep
+      have hmy : M.rot y.1 = z.1 := by rw [hstep]; simp
+      have hmy_ne1 : M.rot y.1 ≠ d := by rw [hmy]; exact z.2.1
+      have hmy_ne2 : M.rot y.1 ≠ M.inv d := by rw [hmy]; exact z.2.2
+      rw [ite_eq_right hmy_ne1, ite_eq_right hmy_ne2, hmy]
+
+/-- Deleting a non-loop edge `{d, M.inv d}` preserves `RotPolarOrdered`. -/
+lemma deleteEdge_rotPolarOrdered {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {M : CombMap (Fin m) D}
+    (hrot : RotPolarOrdered q M)
+    (d : D) (hloop : M.src d ≠ M.src (M.inv d))
+    (hd1 : 2 ≤ M.vertexDeg (M.src d)) (hd2 : 2 ≤ M.vertexDeg (M.src (M.inv d)))
+    (M' : CombMap (Fin m) {x : D // x ≠ d ∧ x ≠ M.inv d})
+    (hsrc : ∀ x : {x : D // x ≠ d ∧ x ≠ M.inv d}, M'.src x = M.src x.1)
+    (hinv : ∀ x : {x : D // x ≠ d ∧ x ≠ M.inv d}, (M'.inv x).1 = M.inv x.1)
+    (hfp : ∀ x : {x : D // x ≠ d ∧ x ≠ M.inv d},
+      (M'.facePerm x).1 =
+        if M.facePerm x.1 = d then M.facePerm (M.inv d)
+        else if M.facePerm x.1 = M.inv d then M.facePerm d
+        else M.facePerm x.1) :
+    RotPolarOrdered q M' := by
+  have hrot_eq := deleteEdge_rot_eq M d hloop M' hinv hfp
+  intro v
+  obtain ⟨e₁, e₂, d₀, θ, he1, he2, hve1, hve2, he12, hcross, hproj, hd₀_src,
+    hθ_mem, hθ_strict, hθ_cos, hθ_sin⟩ := hrot v
+  by_cases hv : v = M.src d ∨ v = M.src (M.inv d)
+  · -- Exactly one of `d` or `M.inv d` has source `v`
+    obtain ⟨e_del, he_src, he_mem, he_only⟩ :
+        ∃ e_del : D, M.src e_del = v ∧ (e_del = d ∨ e_del = M.inv d) ∧
+          ∀ x : D, M.src x = v → (x ≠ d ∧ x ≠ M.inv d ↔ x ≠ e_del) := by
+      rcases hv with rfl | rfl
+      · refine ⟨d, rfl, Or.inl rfl, fun x hx => ?_⟩
+        constructor
+        · exact fun h => h.1
+        · intro hne
+          refine ⟨hne, fun h2 => hloop (hx.symm.trans (congrArg M.src h2))⟩
+      · refine ⟨M.inv d, rfl, Or.inr rfl, fun x hx => ?_⟩
+        constructor
+        · exact fun h => h.2
+        · intro hne
+          refine ⟨fun h1 => hloop ((congrArg M.src h1).symm.trans hx), hne⟩
+    have hdeg_ge : 2 ≤ M.vertexDeg v := by
+      rcases hv with rfl | rfl
+      · exact hd1
+      · exact hd2
+    have hdeg' : M'.vertexDeg v = M.vertexDeg v - 1 := by
+      have hcard_sub :
+          (Finset.univ.filter (fun x : {x : D // x ≠ d ∧ x ≠ M.inv d} => M'.src x = v)).card =
+          ((Finset.univ.filter (fun x : D => M.src x = v)).erase e_del).card := by
+        refine Finset.card_bij (fun x _ => x.1) ?_ ?_ ?_
+        · intro x hx
+          have hxv : M.src x.1 = v := by rw [← hsrc x]; exact (Finset.mem_filter.mp hx).2
+          exact Finset.mem_erase.mpr ⟨((he_only x.1 hxv).mp x.2),
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxv⟩⟩
+        · intro x₁ _ x₂ _ h; exact Subtype.ext h
+        · intro x hx
+          obtain ⟨hne, hmem⟩ := Finset.mem_erase.mp hx
+          have hxv : M.src x = v := (Finset.mem_filter.mp hmem).2
+          refine ⟨⟨x, (he_only x hxv).mpr hne⟩, ?_, rfl⟩
+          simp [hsrc, hxv]
+      have he_in : e_del ∈ Finset.univ.filter (fun x : D => M.src x = v) :=
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, he_src⟩
+      change (Finset.univ.filter (fun x : {x : D // x ≠ d ∧ x ≠ M.inv d} => M'.src x = v)).card = _
+      rw [hcard_sub, Finset.card_erase_of_mem he_in]
+      rfl
+    have hbij := rot_pow_vertexDeg_props M d₀
+    rw [hd₀_src] at hbij
+    obtain ⟨j₀, hj₀⟩ := (hbij.2.2 e_del).mp he_src
+    have hrot_skip : ∀ x : {x : D // x ≠ d ∧ x ≠ M.inv d}, M.src x.1 = v →
+        (M'.rot x).1 = if M.rot x.1 = e_del then M.rot e_del else M.rot x.1 := by
+      intro x hx
+      rw [hrot_eq x]
+      have hrx_src : M.src (M.rot x.1) = v := by rw [M.src_rot, hx]
+      rcases he_mem with rfl | rfl
+      · by_cases h1 : M.rot x.1 = e_del
+        · simp [h1]
+        · have h2 : M.rot x.1 ≠ M.inv e_del := fun heq =>
+            hloop (he_src.trans (hrx_src.symm.trans (congrArg M.src heq)))
+          rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right h1]
+      · have h1 : M.rot x.1 ≠ d := fun heq =>
+          hloop ((congrArg M.src heq).symm.trans (hrx_src.trans he_src.symm))
+        by_cases h2 : M.rot x.1 = M.inv d
+        · rw [ite_eq_right h1, ite_eq_left h2]
+        · rw [ite_eq_right h1, ite_eq_right h2]
+    let idx : Fin (M'.vertexDeg v) → Fin (M.vertexDeg v) := fun i =>
+      if j₀.1 = 0 then ⟨i.1 + 1, by omega⟩
+      else if i.1 < j₀.1 then ⟨i.1, by omega⟩
+      else ⟨i.1 + 1, by omega⟩
+    have hidx_ne : ∀ i : Fin (M'.vertexDeg v), idx i ≠ j₀ := by
+      intro i
+      dsimp [idx]
+      split_ifs <;> intro h <;> have := congrArg Fin.val h <;> dsimp at this <;> omega
+    have hidx_strict : ∀ i₁ i₂ : Fin (M'.vertexDeg v), i₁ < i₂ → idx i₁ < idx i₂ := by
+      intro i₁ i₂ hlt
+      dsimp [idx]
+      split_ifs <;> simp only [Fin.lt_def] <;> omega
+    have hmem_idx : ∀ i : Fin (M'.vertexDeg v),
+        (M.rot ^ (idx i).1) d₀ ≠ d ∧ (M.rot ^ (idx i).1) d₀ ≠ M.inv d := by
+      intro i
+      have hsrc_i : M.src ((M.rot ^ (idx i).1) d₀) = v := (src_rot_pow M d₀ _).trans hd₀_src
+      refine (he_only _ hsrc_i).mpr ?_
+      intro heq
+      rw [← hj₀] at heq
+      exact hidx_ne i (hbij.2.1 _ _ heq)
+    have hpos' : 0 < M'.vertexDeg v := by omega
+    let d₀' : {x : D // x ≠ d ∧ x ≠ M.inv d} := ⟨(M.rot ^ (idx ⟨0, hpos'⟩).1) d₀, hmem_idx ⟨0, hpos'⟩⟩
+    have hpow' : ∀ i : Fin (M'.vertexDeg v),
+        ((M'.rot ^ i.1) d₀').1 = (M.rot ^ (idx i).1) d₀ := by
+      intro i
+      rcases i with ⟨n, hn⟩
+      induction n with
+      | zero => rfl
+      | succ n ih =>
+        have hn_lt : n < M'.vertexDeg v := by omega
+        have ih' := ih hn_lt
+        rw [pow_succ', Equiv.Perm.mul_apply, hrot_skip]
+        · rw [ih']
+          have hsrc_n : M.src ((M.rot ^ (idx ⟨n, hn_lt⟩).1) d₀) = v :=
+            (src_rot_pow M d₀ _).trans hd₀_src
+          by_cases hj0 : j₀.1 = 0
+          · have h1 : (idx ⟨n, hn_lt⟩).1 = n + 1 := by simp [idx, hj0]
+            have h2 : (idx ⟨n + 1, hn⟩).1 = n + 2 := by simp [idx, hj0]
+            rw [h1, h2]
+            have hne_del : M.rot ((M.rot ^ (n + 1)) d₀) ≠ e_del := by
+              rw [← hj₀, ← Equiv.Perm.mul_apply, ← pow_succ']
+              intro heq
+              have := hbij.2.1 ⟨n + 2, by omega⟩ j₀ heq
+              have := congrArg Fin.val this; dsimp at this; omega
+            rw [ite_eq_right hne_del, ← Equiv.Perm.mul_apply, ← pow_succ']
+          · by_cases hlt : n + 1 < j₀.1
+            · have h1 : (idx ⟨n, hn_lt⟩).1 = n := by simp [idx, hj0, show n < j₀.1 by omega]
+              have h2 : (idx ⟨n + 1, hn⟩).1 = n + 1 := by simp [idx, hj0, hlt]
+              rw [h1, h2]
+              have hne_del : M.rot ((M.rot ^ n) d₀) ≠ e_del := by
+                rw [← hj₀, ← Equiv.Perm.mul_apply, ← pow_succ']
+                intro heq
+                have := hbij.2.1 ⟨n + 1, by omega⟩ j₀ heq
+                have := congrArg Fin.val this; dsimp at this; omega
+              rw [ite_eq_right hne_del, ← Equiv.Perm.mul_apply, ← pow_succ']
+            · by_cases heq_j : n + 1 = j₀.1
+              · have h1 : (idx ⟨n, hn_lt⟩).1 = n := by simp [idx, hj0, show n < j₀.1 by omega]
+                have h2 : (idx ⟨n + 1, hn⟩).1 = n + 2 := by simp [idx, hj0, hlt]
+                rw [h1, h2]
+                have hhit : M.rot ((M.rot ^ n) d₀) = e_del := by
+                  rw [← hj₀, ← Equiv.Perm.mul_apply, ← pow_succ', heq_j]
+                rw [ite_eq_left hhit, ← hj₀, ← Equiv.Perm.mul_apply, ← pow_succ', ← heq_j]
+              · have hgt : ¬ n < j₀.1 := by omega
+                have h1 : (idx ⟨n, hn_lt⟩).1 = n + 1 := by simp [idx, hj0, hgt]
+                have h2 : (idx ⟨n + 1, hn⟩).1 = n + 2 := by simp [idx, hj0, hlt]
+                rw [h1, h2]
+                have hne_del : M.rot ((M.rot ^ (n + 1)) d₀) ≠ e_del := by
+                  rw [← hj₀, ← Equiv.Perm.mul_apply, ← pow_succ']
+                  intro heq
+                  have := hbij.2.1 ⟨n + 2, by omega⟩ j₀ heq
+                  have := congrArg Fin.val this; dsimp at this; omega
+                rw [ite_eq_right hne_del, ← Equiv.Perm.mul_apply, ← pow_succ']
+        · rw [ih']; exact (src_rot_pow M d₀ _).trans hd₀_src
+    refine ⟨e₁, e₂, d₀', fun i => θ (idx i), he1, he2, hve1, hve2, he12, hcross, hproj,
+      by simp [d₀', hsrc, (src_rot_pow M d₀ _).trans hd₀_src],
+      fun i => hθ_mem (idx i), fun i₁ i₂ h => hθ_strict _ _ (hidx_strict i₁ i₂ h), ?_, ?_⟩
+    · intro i
+      have hdst_i : M'.src (M'.inv ((M'.rot ^ i.1) d₀')) =
+          M.src (M.inv ((M.rot ^ (idx i).1) d₀)) := by
+        rw [hsrc, hinv, hpow' i]
+      rw [hdst_i]
+      exact hθ_cos (idx i)
+    · intro i
+      have hdst_i : M'.src (M'.inv ((M'.rot ^ i.1) d₀')) =
+          M.src (M.inv ((M.rot ^ (idx i).1) d₀)) := by
+        rw [hsrc, hinv, hpow' i]
+      rw [hdst_i]
+      exact hθ_sin (idx i)
+  · -- Neither `d` nor `M.inv d` has source `v`
+    push Not at hv
+    have hmem_v : ∀ x : D, M.src x = v → x ≠ d ∧ x ≠ M.inv d := fun x hx =>
+      ⟨fun h1 => hv.1 (hx.symm.trans (congrArg M.src h1)),
+       fun h2 => hv.2 (hx.symm.trans (congrArg M.src h2))⟩
+    have hdeg' : M'.vertexDeg v = M.vertexDeg v := by
+      change (Finset.univ.filter (fun x : {x : D // x ≠ d ∧ x ≠ M.inv d} => M'.src x = v)).card =
+        (Finset.univ.filter (fun x : D => M.src x = v)).card
+      refine Finset.card_bij (fun x _ => x.1) ?_ ?_ ?_
+      · intro x hx
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [← hsrc x]; exact (Finset.mem_filter.mp hx).2⟩
+      · intro x₁ _ x₂ _ h; exact Subtype.ext h
+      · intro x hx
+        have hxv : M.src x = v := (Finset.mem_filter.mp hx).2
+        exact ⟨⟨x, hmem_v x hxv⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hsrc]; exact hxv⟩, rfl⟩
+    let d₀' : {x : D // x ≠ d ∧ x ≠ M.inv d} := ⟨d₀, hmem_v d₀ hd₀_src⟩
+    have hpow' : ∀ n : ℕ, ((M'.rot ^ n) d₀').1 = (M.rot ^ n) d₀ := by
+      intro n
+      induction n with
+      | zero => rfl
+      | succ n ih =>
+        rw [pow_succ', Equiv.Perm.mul_apply, hrot_eq, ih]
+        have hsrc_r : M.src (M.rot ((M.rot ^ n) d₀)) = v := by
+          rw [M.src_rot, src_rot_pow, hd₀_src]
+        have hne := hmem_v _ hsrc_r
+        rw [ite_eq_right hne.1, ite_eq_right hne.2, ← Equiv.Perm.mul_apply, ← pow_succ']
+    refine ⟨e₁, e₂, d₀', fun i => θ (Fin.cast hdeg' i), he1, he2, hve1, hve2, he12, hcross, hproj,
+      by simp [d₀', hsrc, hd₀_src],
+      fun i => hθ_mem _, fun i₁ i₂ h => hθ_strict _ _ h, ?_, ?_⟩
+    · intro i
+      have hdst_i : M'.src (M'.inv ((M'.rot ^ i.1) d₀')) =
+          M.src (M.inv ((M.rot ^ (Fin.cast hdeg' i).1) d₀)) := by
+        rw [hsrc, hinv, hpow' i.1]; rfl
+      rw [hdst_i]
+      exact hθ_cos (Fin.cast hdeg' i)
+    · intro i
+      have hdst_i : M'.src (M'.inv ((M'.rot ^ i.1) d₀')) =
+          M.src (M.inv ((M.rot ^ (Fin.cast hdeg' i).1) d₀)) := by
+        rw [hsrc, hinv, hpow' i.1]; rfl
+      rw [hdst_i]
+      exact hθ_sin (Fin.cast hdeg' i)
+
+/-- At an unshiftable vertex `v` of degree `≥ 3` (all contact neighbors present as darts),
+deleting any non-contact outgoing dart `d` leaves a strictly convex merged corner (`< π`),
+expressed as strict positivity of the triple product `⟪q w_prev, q w_next × q v⟫`. -/
+lemma merged_corner_pos_of_rotPolarOrdered {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {u : ℝ} {M : CombMap (Fin m) D}
+    (hrot : RotPolarOrdered q M)
+    {v : Fin m} (hunshift : ¬ IsShiftable q u v)
+    (hcontact_deg : 3 ≤ contactDeg q u v)
+    (hcontact_sub : ∀ j ∈ contactNeighbors q u v, ∃ x : D, M.src x = v ∧ M.src (M.inv x) = j)
+    {d : D} (hd_src : M.src d = v) (hd_noncontact : M.src (M.inv d) ∉ contactNeighbors q u v) :
+    0 < inner ℝ (q (M.src (M.inv (M.rot.symm d)))).1
+      (sphericalCross (q (M.src (M.inv (M.rot d)))).1 (q v).1) := by
+  obtain ⟨e₁, e₂, d₀, θ, he1, he2, hve1, hve2, he12, hcross, hproj, hd₀_src,
+    hθ_mem, hθ_strict, hθ_cos, hθ_sin⟩ := hrot v
+  let k : ℕ := M.vertexDeg v
+  have hbij := rot_pow_vertexDeg_props M d₀
+  rw [hd₀_src] at hbij
+  obtain ⟨j₀, hj₀⟩ := (hbij.2.2 d).mp hd_src
+  let S : Finset (Fin k) :=
+    Finset.univ.filter (fun i : Fin k => M.src (M.inv ((M.rot ^ i.1) d₀)) ∈ contactNeighbors q u v)
+  have hj₀_not_S : j₀ ∉ S := by
+    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, hj₀]
+    exact hd_noncontact
+  have hS_surj : ∀ j ∈ contactNeighbors q u v, ∃ i ∈ S, M.src (M.inv ((M.rot ^ i.1) d₀)) = j := by
+    intro j hj
+    obtain ⟨x, hxv, hxj⟩ := hcontact_sub j hj
+    obtain ⟨i, hi⟩ := (hbij.2.2 x).mp hxv
+    refine ⟨i, ?_, by rw [hi]; exact hxj⟩
+    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, hi, hxj]
+    exact hj
+  have hS_card_ge : 3 ≤ S.card := by
+    have hle : (contactNeighbors q u v).card ≤ S.card := by
+      have hsub : contactNeighbors q u v ⊆ S.image (fun i : Fin k => M.src (M.inv ((M.rot ^ i.1) d₀))) := by
+        intro j hj
+        obtain ⟨i, hiS, hij⟩ := hS_surj j hj
+        exact Finset.mem_image.mpr ⟨i, hiS, hij⟩
+      exact (Finset.card_le_card hsub).trans Finset.card_image_le
+    exact hcontact_deg.trans hle
+  have hk_ge : 4 ≤ k := by
+    have hsub : insert j₀ S ⊆ Finset.univ := Finset.subset_univ _
+    have hle := Finset.card_le_card hsub
+    rw [Finset.card_insert_of_notMem hj₀_not_S, Finset.card_fin] at hle
+    omega
+  let r : ℕ := S.card
+  have hr_pos : 1 ≤ r := by omega
+  let emb : Fin r ↪o Fin k := S.orderEmbOfFin rfl
+  let b : Fin r → Fin m := fun t => M.src (M.inv ((M.rot ^ (emb t).1) d₀))
+  let θc : Fin r → ℝ := fun t => θ (emb t)
+  have hgaps := unshiftable_consecutive_angle_lt_pi hunshift e₁ e₂ he1 he2 hve1 hve2 he12 hr_pos
+    b (fun t => (Finset.mem_filter.mp (S.orderEmbOfFin_mem rfl t)).2)
+    (fun j hj => by
+      obtain ⟨i, hiS, hij⟩ := hS_surj j hj
+      have hrange : i ∈ Set.range emb := by
+        rw [Finset.range_orderEmbOfFin]
+        exact hiS
+      obtain ⟨t, ht⟩ := hrange
+      exact ⟨t, by simp [b, ht, hij]⟩)
+    θc (fun t => hθ_mem (emb t)) (fun t => hθ_cos (emb t)) (fun t => hθ_sin (emb t))
+    (fun t₁ t₂ hlt => le_of_lt (hθ_strict _ _ (emb.strictMono hlt)))
+  let j_prev : Fin k := ⟨(j₀.1 + k - 1) % k, Nat.mod_lt _ (by omega)⟩
+  let j_next : Fin k := ⟨(j₀.1 + 1) % k, Nat.mod_lt _ (by omega)⟩
+  have hprev_eq : (M.rot ^ j_prev.1) d₀ = M.rot.symm d := by
+    apply M.rot.injective
+    rw [Equiv.apply_symm_apply, ← hj₀, ← Equiv.Perm.mul_apply, ← pow_succ']
+    by_cases h0 : j₀.1 = 0
+    · have hp : j_prev.1 = k - 1 := by
+        dsimp [j_prev]
+        rw [h0, zero_add, Nat.mod_eq_of_lt (by omega : k - 1 < k)]
+      rw [hp, show k - 1 + 1 = k by omega, hbij.1, h0, pow_zero, Equiv.Perm.one_apply]
+    · have hp : j_prev.1 = j₀.1 - 1 := by
+        dsimp [j_prev]
+        have h1 : j₀.1 + k - 1 = k + (j₀.1 - 1) := by omega
+        rw [h1, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega : j₀.1 - 1 < k)]
+      rw [hp, show j₀.1 - 1 + 1 = j₀.1 by omega]
+  have hnext_eq : (M.rot ^ j_next.1) d₀ = M.rot d := by
+    rw [← hj₀, ← Equiv.Perm.mul_apply, ← pow_succ']
+    by_cases hlast : j₀.1 + 1 < k
+    · have hn : j_next.1 = j₀.1 + 1 := by simp [j_next, Nat.mod_eq_of_lt hlast]
+      rw [hn]
+    · have hjk : j₀.1 + 1 = k := by omega
+      have hn : j_next.1 = 0 := by simp [j_next, hjk]
+      rw [hn, hjk, hbij.1, pow_zero, Equiv.Perm.one_apply]
+  have hsin_eq := inner_sphericalCross_frame_sin he1 he2 hve1 hve2 he12 hcross hproj
+    (hθ_cos j_prev) (hθ_sin j_prev) (hθ_cos j_next) (hθ_sin j_next)
+  rw [hprev_eq, hnext_eq] at hsin_eq
+  rw [hsin_eq]
+  have hta_pos : 0 < ‖sphericalTangent (q v) (q (M.src (M.inv (M.rot.symm d))))‖ := by
+    rw [norm_pos_iff]
+    intro h0
+    have hc := hθ_cos j_prev
+    have hs := hθ_sin j_prev
+    rw [hprev_eq, h0, norm_zero, div_zero] at hc hs
+    have h1 := Real.sin_sq_add_cos_sq (θ j_prev)
+    rw [hc, hs] at h1
+    norm_num at h1
+  have htb_pos : 0 < ‖sphericalTangent (q v) (q (M.src (M.inv (M.rot d))))‖ := by
+    rw [norm_pos_iff]
+    intro h0
+    have hc := hθ_cos j_next
+    have hs := hθ_sin j_next
+    rw [hnext_eq, h0, norm_zero, div_zero] at hc hs
+    have h1 := Real.sin_sq_add_cos_sq (θ j_next)
+    rw [hc, hs] at h1
+    norm_num at h1
+  refine mul_pos (mul_pos hta_pos htb_pos) ?_
+  -- Prove `0 < Real.sin (θ j_next - θ j_prev)` by comparing with the enclosing contact gap `< π`
+  have hθ_mono : ∀ a b : Fin k, a ≤ b → θ a ≤ θ b := fun a b hab => by
+    rcases eq_or_lt_of_le hab with rfl | hlt
+    · exact le_rfl
+    · exact le_of_lt (hθ_strict a b hlt)
+  have hwrap_lt : 2 * Real.pi + θ (emb ⟨0, hr_pos⟩) - θ (emb ⟨r - 1, by omega⟩) < Real.pi :=
+    hgaps.2
+  have hemb_ne : ∀ t : Fin r, emb t ≠ j₀ := fun t heq =>
+    hj₀_not_S (heq ▸ S.orderEmbOfFin_mem rfl t)
+  by_cases h0 : j₀.1 = 0
+  · have hp : j_prev = ⟨k - 1, by omega⟩ := by
+      ext; dsimp [j_prev]; rw [h0, zero_add, Nat.mod_eq_of_lt (by omega : k - 1 < k)]
+    have hn : j_next = ⟨1, by omega⟩ := by
+      ext; dsimp [j_next]; rw [h0, zero_add, Nat.mod_eq_of_lt (by omega : 1 < k)]
+    have hle_next : j_next ≤ emb ⟨0, hr_pos⟩ := by
+      have hne0 := hemb_ne ⟨0, hr_pos⟩
+      have hval : (emb ⟨0, hr_pos⟩).1 ≠ 0 := by intro h; exact hne0 (Fin.ext (by omega))
+      rw [hn]; exact Fin.le_def.mpr (by dsimp; omega)
+    have hle_prev : emb ⟨r - 1, by omega⟩ ≤ j_prev := by
+      rw [hp]; exact Fin.le_def.mpr (by have := (emb ⟨r - 1, by omega⟩).2; dsimp; omega)
+    have hΔ_pos : 0 < 2 * Real.pi + θ j_next - θ j_prev := by
+      linarith [(hθ_mem j_next).1, (hθ_mem j_prev).2]
+    have hΔ_lt : 2 * Real.pi + θ j_next - θ j_prev < Real.pi := by
+      linarith [hθ_mono _ _ hle_next, hθ_mono _ _ hle_prev, hwrap_lt]
+    have hsin_shift : Real.sin (θ j_next - θ j_prev) =
+        Real.sin (2 * Real.pi + θ j_next - θ j_prev) := by
+      rw [show 2 * Real.pi + θ j_next - θ j_prev = (θ j_next - θ j_prev) + 2 * Real.pi by ring,
+        Real.sin_add_two_pi]
+    rw [hsin_shift]
+    exact Real.sin_pos_of_pos_of_lt_pi hΔ_pos hΔ_lt
+  · by_cases hlast : j₀.1 = k - 1
+    · have hp : j_prev = ⟨k - 2, by omega⟩ := by
+        ext; dsimp [j_prev]
+        have h1 : j₀.1 + k - 1 = k + (k - 2) := by omega
+        rw [h1, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega : k - 2 < k)]
+      have hn : j_next = ⟨0, by omega⟩ := by
+        ext; dsimp [j_next]
+        rw [show j₀.1 + 1 = k by omega, Nat.mod_self]
+      have hle_next : j_next ≤ emb ⟨0, hr_pos⟩ := by
+        rw [hn]; exact Fin.le_def.mpr (Nat.zero_le _)
+      have hle_prev : emb ⟨r - 1, by omega⟩ ≤ j_prev := by
+        have hnelast := hemb_ne ⟨r - 1, by omega⟩
+        have hval : (emb ⟨r - 1, by omega⟩).1 ≠ k - 1 := by
+          intro h; exact hnelast (Fin.ext (by omega))
+        rw [hp]; exact Fin.le_def.mpr (by have := (emb ⟨r - 1, by omega⟩).2; dsimp; omega)
+      have hΔ_pos : 0 < 2 * Real.pi + θ j_next - θ j_prev := by
+        linarith [(hθ_mem j_next).1, (hθ_mem j_prev).2]
+      have hΔ_lt : 2 * Real.pi + θ j_next - θ j_prev < Real.pi := by
+        linarith [hθ_mono _ _ hle_next, hθ_mono _ _ hle_prev, hwrap_lt]
+      have hsin_shift : Real.sin (θ j_next - θ j_prev) =
+          Real.sin (2 * Real.pi + θ j_next - θ j_prev) := by
+        rw [show 2 * Real.pi + θ j_next - θ j_prev = (θ j_next - θ j_prev) + 2 * Real.pi by ring,
+          Real.sin_add_two_pi]
+      rw [hsin_shift]
+      exact Real.sin_pos_of_pos_of_lt_pi hΔ_pos hΔ_lt
+    · -- Interior case: `0 < j₀.1 < k - 1`, so `j_prev = j₀ - 1 < j₀ < j₀ + 1 = j_next`
+      have hp : j_prev = ⟨j₀.1 - 1, by omega⟩ := by
+        ext; dsimp [j_prev]
+        have h1 : j₀.1 + k - 1 = k + (j₀.1 - 1) := by omega
+        rw [h1, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega : j₀.1 - 1 < k)]
+      have hn : j_next = ⟨j₀.1 + 1, by omega⟩ := by
+        ext; dsimp [j_next]; rw [Nat.mod_eq_of_lt (by omega : j₀.1 + 1 < k)]
+      have hΔ_pos : 0 < θ j_next - θ j_prev := by
+        have hlt : j_prev < j_next := by rw [hp, hn]; exact Fin.mk_lt_mk.mpr (by omega)
+        linarith [hθ_strict j_prev j_next hlt]
+      have hΔ_lt : θ j_next - θ j_prev < Real.pi := by
+        by_cases hex_lt : ∃ t : Fin r, emb t < j₀
+        · by_cases hex_gt : ∃ t : Fin r, j₀ < emb t
+          · let Tlt := Finset.univ.filter (fun t : Fin r => emb t < j₀)
+            have hTlt_ne : Tlt.Nonempty := by
+              obtain ⟨t, ht⟩ := hex_lt
+              exact ⟨t, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ht⟩⟩
+            let tmax : Fin r := Tlt.max' hTlt_ne
+            have htmax_lt : emb tmax < j₀ := (Finset.mem_filter.mp (Finset.max'_mem Tlt hTlt_ne)).2
+            have htmax_not_last : tmax.1 + 1 < r := by
+              obtain ⟨t2, ht2⟩ := hex_gt
+              by_contra hge
+              have hle_t : t2 ≤ tmax := by
+                exact Fin.le_def.mpr (by omega)
+              have := lt_trans (lt_of_lt_of_le ht2 (emb.monotone hle_t)) htmax_lt
+              exact lt_irrefl _ this
+            have hnext_gt : j₀ < emb ⟨tmax.1 + 1, htmax_not_last⟩ := by
+              by_contra hle
+              push Not at hle
+              rcases eq_or_lt_of_le hle with heq | hlt
+              · exact hemb_ne ⟨tmax.1 + 1, htmax_not_last⟩ heq
+              · have hmem : (⟨tmax.1 + 1, htmax_not_last⟩ : Fin r) ∈ Tlt :=
+                  Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩
+                have hle_max := Finset.le_max' Tlt _ hmem
+                have := Fin.le_def.mp hle_max
+                dsimp at this
+                omega
+            have hle_prev : emb tmax ≤ j_prev := by
+              rw [hp]; exact Fin.le_def.mpr (by have := Fin.lt_def.mp htmax_lt; dsimp; omega)
+            have hle_next : j_next ≤ emb ⟨tmax.1 + 1, htmax_not_last⟩ := by
+              rw [hn]; exact Fin.le_def.mpr (by have := Fin.lt_def.mp hnext_gt; dsimp; omega)
+            have hgap := hgaps.1 tmax htmax_not_last
+            linarith [hθ_mono _ _ hle_prev, hθ_mono _ _ hle_next, hgap]
+          · -- All contact neighbors have `emb t < j₀`
+            push Not at hex_gt
+            have hlt_last : emb ⟨r - 1, by omega⟩ < j₀ :=
+              lt_of_le_of_ne (hex_gt ⟨r - 1, by omega⟩) (hemb_ne ⟨r - 1, by omega⟩)
+            have hle_prev : emb ⟨r - 1, by omega⟩ ≤ j_prev := by
+              rw [hp]; exact Fin.le_def.mpr (by have := Fin.lt_def.mp hlt_last; dsimp; omega)
+            linarith [hθ_mono _ _ hle_prev, (hθ_mem j_next).2,
+              (hθ_mem (emb ⟨0, hr_pos⟩)).1, hwrap_lt]
+        · -- All contact neighbors have `j₀ < emb t`
+          push Not at hex_lt
+          have hgt_first : j₀ < emb ⟨0, hr_pos⟩ :=
+            lt_of_le_of_ne (hex_lt ⟨0, hr_pos⟩) (hemb_ne ⟨0, hr_pos⟩).symm
+          have hle_next : j_next ≤ emb ⟨0, hr_pos⟩ := by
+            rw [hn]; exact Fin.le_def.mpr (by have := Fin.lt_def.mp hgt_first; dsimp; omega)
+          linarith [hθ_mono _ _ hle_next, (hθ_mem j_prev).1,
+            (hθ_mem (emb ⟨r - 1, by omega⟩)).2, hwrap_lt]
+      exact Real.sin_pos_of_pos_of_lt_pi hΔ_pos hΔ_lt
+
 end
 
 end TammesContactGraphs.GlobalOpt
