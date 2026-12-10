@@ -18,6 +18,7 @@ BUILD_TARGETS=(
   TammesContactGraphs.GlobalOpt.CombinatorialMap
   TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
   TammesContactGraphs.GlobalOpt.SphericalFaces
+  TammesContactGraphs.GlobalOpt.ActiveMapConnectivity
 )
 
 LOG_DIR="${CI_LOG_DIR:-/tmp/tammes-lean-ci-logs}"

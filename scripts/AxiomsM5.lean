@@ -4,6 +4,7 @@ import TammesContactGraphs.GlobalOpt.Normalization
 import TammesContactGraphs.GlobalOpt.CombinatorialMap
 import TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
 import TammesContactGraphs.GlobalOpt.SphericalFaces
+import TammesContactGraphs.GlobalOpt.ActiveMapConnectivity
 
 /-!
 # M5 Axiom Audit (Completed Modules)
@@ -419,3 +420,53 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_activeMap
+
+/-! ## ActiveMapConnectivity.lean (M5 Unit B-3) -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.strictlyConvexSphPoly_injective' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms strictlyConvexSphPoly_injective
+
+/-- info: 'TammesContactGraphs.GlobalOpt.vertex_simple_faces_of_strictlyConvex' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms vertex_simple_faces_of_strictlyConvex
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeMap_two_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeMap_two_connected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.sphericalDiagonalMidpoint_mem_closed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sphericalDiagonalMidpoint_mem_closed
+
+/-- info: 'TammesContactGraphs.GlobalOpt.sphericalDiagonalMidpoint_mem_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sphericalDiagonalMidpoint_mem_open
+
+/-- info: 'TammesContactGraphs.GlobalOpt.closedSphericalPolygon_subset_closure_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms closedSphericalPolygon_subset_closure_open
+
+/-- info: 'TammesContactGraphs.GlobalOpt.face_sameCycle_of_nonadj_shared_vertices' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms face_sameCycle_of_nonadj_shared_vertices
+
+/-- info: 'TammesContactGraphs.GlobalOpt.face_sameCycle_of_adj_shared_vertices' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms face_sameCycle_of_adj_shared_vertices
+
+/-- info: 'TammesContactGraphs.GlobalOpt.face_boundary_avoid2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms face_boundary_avoid2
+
+/-- info: 'TammesContactGraphs.GlobalOpt.neighbors_connected_avoid2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms neighbors_connected_avoid2
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeMap_three_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeMap_three_connected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap_three_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_activeMap_three_connected
