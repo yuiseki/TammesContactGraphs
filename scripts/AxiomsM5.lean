@@ -380,3 +380,16 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.activeCore_contact_edge_has_dart' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms activeCore_contact_edge_has_dart
+
+-- Unit B-2b: Open Spherical Polygons & Persistent Map Invariants
+/-- info: 'TammesContactGraphs.GlobalOpt.isOpen_openSphericalPolygon' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms isOpen_openSphericalPolygon
+
+/-- info: 'TammesContactGraphs.GlobalOpt.faceCyclePoly_sameCycle_props' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms faceCyclePoly_sameCycle_props
+
+/-- info: 'TammesContactGraphs.GlobalOpt.initialGeometricFaceMap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms initialGeometricFaceMap
