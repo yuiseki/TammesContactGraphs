@@ -292,3 +292,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.triClosedSet_inter_nonempty_implies_facet_inter_nonempty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms triClosedSet_inter_nonempty_implies_facet_inter_nonempty
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_facet_vertex_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullTriMap_facet_vertex_connected
