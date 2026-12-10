@@ -280,3 +280,11 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_faceCount_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms hullTriMap_faceCount_eq
+
+/-- info: 'TammesContactGraphs.GlobalOpt.isClosed_triClosedSet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms isClosed_triClosedSet
+
+/-- info: 'TammesContactGraphs.GlobalOpt.iUnion_triClosedSet_eq_univ' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms iUnion_triClosedSet_eq_univ
