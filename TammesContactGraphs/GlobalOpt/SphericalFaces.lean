@@ -1,4 +1,7 @@
 import TammesContactGraphs.GlobalOpt.ContactGeom
+import TammesContactGraphs.GlobalOpt.Normalization
+import TammesContactGraphs.GlobalOpt.CombinatorialMap
+import TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
 
 /-!
 # Spherical Convex Polygon Gluing (M5 Unit B-1)
@@ -712,6 +715,161 @@ lemma glue_sphericalPolygon_closedSet_eq_union {L₁ L₂ : ℕ}
         rw [← hm]
         exact strictlyConvexSphPoly_vertex_mem_closed hmerged m
       exact closedSphericalPolygon_cone_subset (hv2_mem _) (hv2_mem k) (hv2_mem ⟨k.1 + 1, hk2⟩) hcone
+
+/-! ## Section 5: Active Core & Initial Convex-Hull Map (Checkpoint B-2a) -/
+
+/-- Canonical bijection between `Fin (activeVertices p uOpt17).card` and the subtype of active
+vertices of `p` at `uOpt17`. -/
+def activeCoreEquiv (p : Fin 17 → UnitSphere) :
+    Fin (activeVertices p uOpt17).card ≃ {i : Fin 17 // i ∈ activeVertices p uOpt17} :=
+  (activeVertices p uOpt17).equivFin.symm
+
+/-- Restriction of `p : Fin 17 → UnitSphere` to its active-vertex core indexed by
+`Fin (activeVertices p uOpt17).card`. -/
+def activeCorePts (p : Fin 17 → UnitSphere) :
+    Fin (activeVertices p uOpt17).card → UnitSphere :=
+  fun i => p (activeCoreEquiv p i).1
+
+lemma activeCorePts_isSphericalCode {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    IsSphericalCode (activeCorePts p) uOpt17 := by
+  have hcode : IsSphericalCode p uOpt17 := (isOptimal17_iff_isSphericalCode p).mp hp.1
+  intro i j hij
+  have hne : (activeCoreEquiv p i).1 ≠ (activeCoreEquiv p j).1 := by
+    intro heq
+    exact hij ((activeCoreEquiv p).injective (Subtype.ext heq))
+  exact hcode (activeCoreEquiv p i).1 (activeCoreEquiv p j).1 hne
+
+lemma activeCorePts_injective {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    Function.Injective (activeCorePts p) := by
+  intro i j hij
+  by_contra hne
+  have hdot : inner ℝ (activeCorePts p i).1 (activeCorePts p j).1 ≤ uOpt17 :=
+    activeCorePts_isSphericalCode hp i j hne
+  have hsq := sq_norm_sub_unit (activeCorePts p i) (activeCorePts p j)
+  rw [hij] at hdot
+  rw [hij, sub_self, norm_zero, zero_pow (by norm_num)] at hsq
+  have hu1 : uOpt17 < 1 := by linarith [uOpt17_bounds.2.1, uOpt17_bounds.2.2.2]
+  linarith
+
+lemma activeCore_mem_contactNeighbors_iff (p : Fin 17 → UnitSphere)
+    (i j : Fin (activeVertices p uOpt17).card) :
+    j ∈ contactNeighbors (activeCorePts p) uOpt17 i ↔
+      (activeCoreEquiv p j).1 ∈ contactNeighbors p uOpt17 (activeCoreEquiv p i).1 := by
+  rw [mem_contactNeighbors_iff, mem_contactNeighbors_iff]
+  constructor
+  · rintro ⟨hne, hdot⟩
+    refine ⟨?_, hdot⟩
+    intro heq
+    exact hne ((activeCoreEquiv p).injective (Subtype.ext heq))
+  · rintro ⟨hne, hdot⟩
+    refine ⟨?_, hdot⟩
+    intro heq
+    exact hne (by rw [heq])
+
+lemma contactNeighbor_mem_activeVertices {n : ℕ} {p : Fin n → UnitSphere} {u : ℝ}
+    {i j : Fin n} (hj : j ∈ contactNeighbors p u i) : j ∈ activeVertices p u := by
+  rw [mem_activeVertices_iff]
+  have hi : i ∈ contactNeighbors p u j := contactNeighbors_symm.mp hj
+  exact Finset.card_pos.mpr ⟨i, hi⟩
+
+lemma activeCore_contactDeg_eq (p : Fin 17 → UnitSphere)
+    (i : Fin (activeVertices p uOpt17).card) :
+    contactDeg (activeCorePts p) uOpt17 i =
+      contactDeg p uOpt17 (activeCoreEquiv p i).1 := by
+  unfold contactDeg
+  refine Finset.card_bij (fun j _ => (activeCoreEquiv p j).1) ?_ ?_ ?_
+  · intro j hj
+    exact (activeCore_mem_contactNeighbors_iff p i j).mp hj
+  · intro j₁ _ j₂ _ heq
+    exact (activeCoreEquiv p).injective (Subtype.ext heq)
+  · intro k hk
+    have hk_act : k ∈ activeVertices p uOpt17 := contactNeighbor_mem_activeVertices hk
+    refine ⟨(activeCoreEquiv p).symm ⟨k, hk_act⟩, ?_, ?_⟩
+    · rw [activeCore_mem_contactNeighbors_iff]
+      simpa using hk
+    · simp
+
+lemma activeCore_not_isShiftable {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p)
+    (i : Fin (activeVertices p uOpt17).card) :
+    ¬ IsShiftable (activeCorePts p) uOpt17 i := by
+  intro hshift
+  rcases hshift with ⟨v, hv0, hv_orth, hv_nbr⟩
+  apply minEdge_optimal17_unshiftable hp (activeCoreEquiv p i).1 (activeCoreEquiv p i).2
+  refine ⟨v, hv0, hv_orth, ?_⟩
+  intro k hk
+  have hk_act : k ∈ activeVertices p uOpt17 := contactNeighbor_mem_activeVertices hk
+  let j : Fin (activeVertices p uOpt17).card := (activeCoreEquiv p).symm ⟨k, hk_act⟩
+  have hj : j ∈ contactNeighbors (activeCorePts p) uOpt17 i := by
+    rw [activeCore_mem_contactNeighbors_iff]
+    simpa [j] using hk
+  have hval : activeCorePts p j = p k := by simp [activeCorePts, j]
+  simpa [hval] using hv_nbr j hj
+
+lemma activeCore_contactDeg_bounds {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p)
+    (i : Fin (activeVertices p uOpt17).card) :
+    3 ≤ contactDeg (activeCorePts p) uOpt17 i ∧
+      contactDeg (activeCorePts p) uOpt17 i ≤ 5 := by
+  have hu0 : 0 < uOpt17 := by linarith [three_fifths_lt_uOpt17]
+  have hu1 : uOpt17 < 1 := by linarith [uOpt17_bounds.2.1, uOpt17_bounds.2.2.2]
+  have hi_deg : 0 < contactDeg (activeCorePts p) uOpt17 i := by
+    rw [activeCore_contactDeg_eq]
+    exact (mem_activeVertices_iff).mp (activeCoreEquiv p i).2
+  exact unshiftable_deg_ge_three hu0 hu1 (activeCorePts_isSphericalCode hp) hi_deg
+    (activeCore_not_isShiftable hp i)
+
+lemma activeVertices_isContactComponent {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    IsContactComponent p uOpt17 (activeVertices p uOpt17) := by
+  refine ⟨minEdge_optimal17_active_nonempty hp, fun _ hi => hi, ?_, ?_⟩
+  · intro _ _ j hj
+    exact contactNeighbor_mem_activeVertices hj
+  · exact minEdge_optimal17_active_connected hp
+
+lemma activeCore_ball_subset_convexHull {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    ∃ ε : ℝ, 0 < ε ∧
+      ∀ y : Danzer17.E3, ‖y‖ < ε →
+        y ∈ convexHull ℝ (Set.range fun i => (activeCorePts p i).1) := by
+  obtain ⟨ε, hε, hball⟩ := ball_subset_convexHull_of_component hp (activeVertices_isContactComponent hp)
+  have hset : (Set.range fun i => (activeCorePts p i).1) =
+      ((activeVertices p uOpt17).image fun i => (p i).1 : Set Danzer17.E3) := by
+    ext y
+    simp only [Set.mem_range, Finset.coe_image, Set.mem_image, Finset.mem_coe, activeCorePts]
+    constructor
+    · rintro ⟨i, rfl⟩
+      exact ⟨(activeCoreEquiv p i).1, (activeCoreEquiv p i).2, rfl⟩
+    · rintro ⟨k, hk, rfl⟩
+      exact ⟨(activeCoreEquiv p).symm ⟨k, hk⟩, by simp⟩
+  rw [hset]
+  exact ⟨ε, hε, hball⟩
+
+/-- The initial convex-hull triangulation combinatorial map on the active-vertex core of `p`. -/
+noncomputable def activeCoreHullMap {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p) :
+    CombMap (Fin (activeVertices p uOpt17).card) (HullDart (activeCorePts p)) :=
+  hullTriMap (activeCorePts_injective hp) (activeCore_ball_subset_convexHull hp)
+
+lemma activeCore_contact_edge_has_dart {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptimal17 p)
+    {i j : Fin (activeVertices p uOpt17).card}
+    (hij : j ∈ contactNeighbors (activeCorePts p) uOpt17 i) :
+    ∃ d : HullDart (activeCorePts p),
+      (activeCoreHullMap hp).src d = i ∧
+        (activeCoreHullMap hp).src ((activeCoreHullMap hp).inv d) = j := by
+  obtain ⟨hji_ne, hdot⟩ := (mem_contactNeighbors_iff).mp hij
+  have hij_ne : i ≠ j := hji_ne.symm
+  have hu_lo : (-1 : ℝ) < uOpt17 := by linarith [three_fifths_lt_uOpt17]
+  have hu_hi : uOpt17 < 1 := by linarith [uOpt17_bounds.2.1, uOpt17_bounds.2.2.2]
+  obtain ⟨S_L, _, hL, _, _, ⟨k, hk_src, hk_dst⟩, _⟩ :=
+    contact_edge_is_facet_boundary (activeCorePts_injective hp)
+      (activeCore_ball_subset_convexHull hp) hu_lo hu_hi
+      (activeCorePts_isSphericalCode hp) hij_ne hdot
+  obtain ⟨d, _, hd_src, hd_dst⟩ := exists_facet_boundary_dart (activeCorePts_injective hp) hL k
+  refine ⟨d, ?_, ?_⟩
+  · simpa [activeCoreHullMap, hullTriMap] using hd_src.trans hk_src
+  · have hdst_eq :
+        (activeCoreHullMap hp).src ((activeCoreHullMap hp).inv d) =
+          hullDst (activeCorePts_injective hp) d := by
+      change hullSrc (activeCorePts_injective hp)
+        (hullInvFun (activeCorePts_injective hp) (activeCore_ball_subset_convexHull hp) d) = _
+      exact (hullInvFun_spec (activeCorePts_injective hp) (activeCore_ball_subset_convexHull hp) d).1
+    exact hdst_eq.trans (hd_dst.trans hk_dst)
 
 end
 

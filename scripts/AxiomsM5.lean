@@ -355,3 +355,28 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.glue_sphericalPolygon_closedSet_eq_union' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms glue_sphericalPolygon_closedSet_eq_union
+
+-- Unit B-2a: Active Core & Initial Convex-Hull Map
+/-- info: 'TammesContactGraphs.GlobalOpt.dense_univ_diff_hullBadSet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms dense_univ_diff_hullBadSet
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeCorePts_injective' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeCorePts_injective
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeCore_ball_subset_convexHull' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeCore_ball_subset_convexHull
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeCore_not_isShiftable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeCore_not_isShiftable
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeCore_contactDeg_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeCore_contactDeg_bounds
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeCore_contact_edge_has_dart' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeCore_contact_edge_has_dart
