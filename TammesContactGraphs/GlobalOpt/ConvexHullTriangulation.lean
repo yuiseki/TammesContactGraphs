@@ -3652,3 +3652,160 @@ lemma hullTriMap_isConnected
       (by simpa using hA_ne) (by simpa using hB_ne)
   obtain ⟨r, -, hrA, hrB⟩ := hinter
   exact Set.disjoint_left.mp hAB_disj hrA hrB
+
+/-- The sum of the spherical surface areas of all open fan triangles equals `4π`. -/
+lemma sum_surfaceAreaMeasure_triOpenSet_eq_four_pi
+    {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧
+      ∀ y : Danzer17.E3, ‖y‖ < ε →
+        y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (∑ t : HullTriangle q, (surfaceAreaMeasure (triOpenSet hq_inj t)).toReal) = 4 * Real.pi := by
+  have hdisj :
+      ((Finset.univ : Finset (HullTriangle q)) : Set (HullTriangle q)).PairwiseDisjoint
+        (triOpenSet hq_inj) :=
+    fun _ _ _ _ hne => pairwise_disjoint_openTriangles hq_inj hne
+  have hmeas :
+      ∀ t ∈ (Finset.univ : Finset (HullTriangle q)), MeasurableSet (triOpenSet hq_inj t) :=
+    fun t _ => measurableSet_openVertexSphericalTriangle _ _ _ (tri_isPositiveSphericalTriangle hq_inj t)
+  have hU_eq :
+      surfaceAreaMeasure (⋃ t ∈ (Finset.univ : Finset (HullTriangle q)), triOpenSet hq_inj t) =
+        surfaceAreaMeasure Set.univ := by
+    refine le_antisymm (measure_mono (Set.subset_univ _)) ?_
+    have hsub :
+        (Set.univ : Set UnitSphere) ⊆
+          (⋃ t ∈ (Finset.univ : Finset (HullTriangle q)), triOpenSet hq_inj t) ∪ hullBadSet q := by
+      intro x hx
+      by_cases hbad : x ∈ hullBadSet q
+      · exact Or.inr hbad
+      · left
+        have hx' : x ∈ ⋃ t : HullTriangle q, triOpenSet hq_inj t :=
+          univ_diff_badSet_subset_iUnion_openTriangles hq_inj hball ⟨hx, hbad⟩
+        obtain ⟨t, ht⟩ := Set.mem_iUnion.mp hx'
+        exact Set.mem_iUnion₂.mpr ⟨t, Finset.mem_univ t, ht⟩
+    calc
+      surfaceAreaMeasure Set.univ
+          ≤ surfaceAreaMeasure
+              ((⋃ t ∈ (Finset.univ : Finset (HullTriangle q)), triOpenSet hq_inj t) ∪
+                hullBadSet q) := measure_mono hsub
+      _ ≤ surfaceAreaMeasure
+              (⋃ t ∈ (Finset.univ : Finset (HullTriangle q)), triOpenSet hq_inj t) +
+            surfaceAreaMeasure (hullBadSet q) := measure_union_le _ _
+      _ = surfaceAreaMeasure
+              (⋃ t ∈ (Finset.univ : Finset (HullTriangle q)), triOpenSet hq_inj t) := by
+          rw [surfaceAreaMeasure_hullBadSet_zero q, add_zero]
+  have hsum_enn :
+      (∑ t : HullTriangle q, surfaceAreaMeasure (triOpenSet hq_inj t)) =
+        ENNReal.ofReal (4 * Real.pi) := by
+    calc
+      (∑ t : HullTriangle q, surfaceAreaMeasure (triOpenSet hq_inj t))
+          = surfaceAreaMeasure
+              (⋃ t ∈ (Finset.univ : Finset (HullTriangle q)), triOpenSet hq_inj t) :=
+            (measure_biUnion_finset hdisj hmeas).symm
+      _ = surfaceAreaMeasure Set.univ := hU_eq
+      _ = ENNReal.ofReal (4 * Real.pi) := surfaceAreaMeasure_univ_ennreal
+  rw [← ENNReal.toReal_sum (fun t _ => (surfaceAreaMeasure_apply_lt_top _).ne),
+    hsum_enn, ENNReal.toReal_ofReal (by positivity)]
+
+/-- Combining Girard's formula with the `2π` vertex angle sums yields
+`4π = 2π n - π F`, where `F = Fintype.card (HullTriangle q)`. -/
+lemma hullTriMap_area_angle_sum_eq
+    {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧
+      ∀ y : Danzer17.E3, ‖y‖ < ε →
+        y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    4 * Real.pi =
+      2 * Real.pi * (n : ℝ) - Real.pi * (Fintype.card (HullTriangle q) : ℝ) := by
+  have hgirard : ∀ t : HullTriangle q,
+      (surfaceAreaMeasure (triOpenSet hq_inj t)).toReal =
+        sphericalInteriorAngle (q (triV0 hq_inj t)) (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) +
+        sphericalInteriorAngle (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) +
+        sphericalInteriorAngle (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) (q (triV1 hq_inj t)) -
+        Real.pi := by
+    intro t
+    rw [triOpenSet, ← surfaceAreaMeasure_vertexSphericalTriangle_eq_open,
+      surfaceAreaMeasure_vertexSphericalTriangle_girard]
+    rfl
+  let e : HullDart q ≃ HullTriangle q × Fin 3 :=
+    { toFun := fun d => (d.tri, d.side)
+      invFun := fun p => ⟨p.1, p.2⟩
+      left_inv := fun d => by cases d; rfl
+      right_inv := fun p => by cases p; rfl }
+  have hangle_darts :
+      (∑ t : HullTriangle q,
+        (sphericalInteriorAngle (q (triV0 hq_inj t)) (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) +
+         sphericalInteriorAngle (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) +
+         sphericalInteriorAngle (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) (q (triV1 hq_inj t)))) =
+      ∑ d : HullDart q,
+        sphericalInteriorAngle (q (hullSrc hq_inj d)) (q (hullDst hq_inj d))
+          (q (hullThird hq_inj d)) := by
+    symm
+    rw [Fintype.sum_equiv e _ (fun p =>
+      sphericalInteriorAngle (q (hullSrc hq_inj ⟨p.1, p.2⟩))
+        (q (hullDst hq_inj ⟨p.1, p.2⟩)) (q (hullThird hq_inj ⟨p.1, p.2⟩)))
+      (fun d => by cases d; rfl)]
+    rw [Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    rw [Fin.sum_univ_three]
+    simp [hullSrc, hullDst, hullThird]
+  have hangle_verts :
+      (∑ d : HullDart q,
+        sphericalInteriorAngle (q (hullSrc hq_inj d)) (q (hullDst hq_inj d))
+          (q (hullThird hq_inj d))) =
+      2 * Real.pi * (n : ℝ) := by
+    rw [← Finset.sum_fiberwise (Finset.univ : Finset (HullDart q)) (hullSrc hq_inj)]
+    calc
+      (∑ v : Fin n,
+        ∑ d ∈ Finset.univ.filter (fun d : HullDart q => hullSrc hq_inj d = v),
+          sphericalInteriorAngle (q (hullSrc hq_inj d)) (q (hullDst hq_inj d))
+            (q (hullThird hq_inj d)))
+          = ∑ v : Fin n,
+              ∑ d ∈ Finset.univ.filter (fun d : HullDart q => hullSrc hq_inj d = v),
+                sphericalInteriorAngle (q v) (q (hullDst hq_inj d))
+                  (q (hullThird hq_inj d)) := by
+            refine Finset.sum_congr rfl fun v _ => Finset.sum_congr rfl fun d hd => ?_
+            rw [(Finset.mem_filter.mp hd).2]
+      _ = ∑ _v : Fin n, (2 * Real.pi) := by
+            refine Finset.sum_congr rfl fun v _ =>
+              hullTriMap_vertex_angle_sum_eq_two_pi hq_inj hball v
+      _ = 2 * Real.pi * (n : ℝ) := by
+            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+  have harea := sum_surfaceAreaMeasure_triOpenSet_eq_four_pi hq_inj hball
+  calc
+    4 * Real.pi
+        = ∑ t : HullTriangle q, (surfaceAreaMeasure (triOpenSet hq_inj t)).toReal := harea.symm
+    _ = ∑ t : HullTriangle q,
+          (sphericalInteriorAngle (q (triV0 hq_inj t)) (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) +
+           sphericalInteriorAngle (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) +
+           sphericalInteriorAngle (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) (q (triV1 hq_inj t)) -
+           Real.pi) := Finset.sum_congr rfl fun t _ => hgirard t
+    _ = (∑ t : HullTriangle q,
+          (sphericalInteriorAngle (q (triV0 hq_inj t)) (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) +
+           sphericalInteriorAngle (q (triV1 hq_inj t)) (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) +
+           sphericalInteriorAngle (q (triV2 hq_inj t)) (q (triV0 hq_inj t)) (q (triV1 hq_inj t)))) -
+        ∑ _t : HullTriangle q, Real.pi := Finset.sum_sub_distrib _ _
+    _ = 2 * Real.pi * (n : ℝ) - Real.pi * (Fintype.card (HullTriangle q) : ℝ) := by
+          rw [hangle_darts, hangle_verts, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+          ring
+
+/-- The combinatorial map `hullTriMap` has Euler characteristic `2`. -/
+lemma hullTriMap_euler_eq_two
+    {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧
+      ∀ y : Danzer17.E3, ‖y‖ < ε →
+        y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (hullTriMap hq_inj hball).eulerChar = 2 := by
+  have harea := hullTriMap_area_angle_sum_eq hq_inj hball
+  have hF_real : (Fintype.card (HullTriangle q) : ℝ) + 4 = 2 * (n : ℝ) := by
+    nlinarith [Real.pi_pos]
+  have hF_nat : Fintype.card (HullTriangle q) + 4 = 2 * n := by
+    exact_mod_cast hF_real
+  have hF_eq : (hullTriMap hq_inj hball).faceCount = Fintype.card (HullTriangle q) :=
+    hullTriMap_faceCount_eq hq_inj hball
+  have hE_eq : 2 * (hullTriMap hq_inj hball).edgeCount = 3 * Fintype.card (HullTriangle q) := by
+    rw [(hullTriMap hq_inj hball).card_darts_eq_two_mul_edgeCount, card_hullDart q]
+  unfold CombMap.eulerChar
+  rw [Fintype.card_fin, hF_eq]
+  omega
