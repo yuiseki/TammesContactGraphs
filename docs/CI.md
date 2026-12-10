@@ -24,7 +24,7 @@ bash scripts/verify_lean_ci.sh hygiene
 # 3. 明示的ターゲットのクリーンビルド（M3/M4 ルート + M5 証明済みモジュール）
 bash scripts/verify_lean_ci.sh build
 
-# 4. Lean カーネルによる公理監査（M3/M4: 23項目、M5: 116項目、計139項目）
+# 4. Lean カーネルによる公理監査（M3/M4: 23項目、M5: 125項目、計148項目）
 bash scripts/verify_lean_ci.sh axioms
 ```
 
@@ -40,7 +40,9 @@ lake build \
   TammesContactGraphs.GlobalOpt.ConvexHullTriangulation \
   TammesContactGraphs.GlobalOpt.SphericalFaces \
   TammesContactGraphs.GlobalOpt.ActiveMapConnectivity \
-  TammesContactGraphs.GlobalOpt.SphericalPerimeter
+  TammesContactGraphs.GlobalOpt.SphericalPerimeter \
+  TammesContactGraphs.GlobalOpt.RattlerFaces \
+  TammesContactGraphs.GlobalOpt.Completeness
 ```
 
 ローカル環境で `.lake/build` を保持したまま増分チェックしたい場合は `bash scripts/verify_lean_ci.sh build --keep-build` を使用できます（GitHub Actions では常に `.lake/build` を削除して毎回再ビルドします）。
@@ -58,11 +60,11 @@ Lean 自身によるカーネル監査を正本とします。
 
 ```bash
 lake env lean scripts/Axioms.lean    # M3/M4: 23項目
-lake env lean scripts/AxiomsM5.lean  # M5: 116項目
+lake env lean scripts/AxiomsM5.lean  # M5: 125項目
 ```
 
 - 許可する公理は **`propext`、`Classical.choice`、`Quot.sound`** のみです。
-- `scripts/verify_lean_ci.sh axioms` は Lean 実行前に軽量な整合性検査を行い、`scripts/Axioms.lean`（23項目以上）と `scripts/AxiomsM5.lean`（82項目以上）の存在、`#guard_msgs` と `#print axioms` 件数の一致、および期待公理に標準 3 公理以外が含まれていないことを検証することで、監査スクリプトの削除や緩和を検出します。
+- `scripts/verify_lean_ci.sh axioms` は Lean 実行前に軽量な整合性検査を行い、`scripts/Axioms.lean`（23項目以上）と `scripts/AxiomsM5.lean`（125項目以上）の存在、`#guard_msgs` と `#print axioms` 件数の一致、および期待公理に標準 3 公理以外が含まれていないことを検証することで、監査スクリプトの削除や緩和を検出します。
 - 既存の `#guard_msgs` と `#print axioms` をそのまま実行し、不一致や `sorryAx`・`Lean.ofReduceBool`（`native_decide`）の混入があれば CI 全体を失敗させます。
 - `scripts/check_lean_hygiene.py` はコメント（`--` およびネストされた `/- ... -/`）と文字列リテラルを除外したうえで `sorry` / `admit` / `axiom` 宣言 / `native_decide`、および生テキスト内のローカル絶対パスを検出する補助検査です。
 - 監査項目の削除や緩和によって CI を通過させることは禁止します。
@@ -79,7 +81,7 @@ lake env lean scripts/AxiomsM5.lean  # M5: 116項目
 `lake build` 中に外部依存 `.lake/packages/lean-geometric-rigidity/.../Goal.lean` を再生する際、`declaration uses sorry` の警告が出力されることがあります。
 
 - この警告は外部パッケージ由来であり、`TammesContactGraphs` の M3/M4・M5 定理は `Goal.lean` に依存していません。
-- CI ではすべての警告を無条件に抑制することは行わず、`scripts/check_lean_hygiene.py`（自リポジトリのみ対象）と `scripts/Axioms.lean` / `scripts/AxiomsM5.lean`（対象 139 定理のカーネル公理依存監査）によって外部警告と対象定理の健全性を明確に区別します。
+- CI ではすべての警告を無条件に抑制することは行わず、`scripts/check_lean_hygiene.py`（自リポジトリのみ対象）と `scripts/Axioms.lean` / `scripts/AxiomsM5.lean`（対象 148 定理のカーネル公理依存監査）によって外部警告と対象定理の健全性を明確に区別します。
 
 ## 7. CI 失敗時の対応
 

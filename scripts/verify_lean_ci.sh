@@ -20,6 +20,8 @@ BUILD_TARGETS=(
   TammesContactGraphs.GlobalOpt.SphericalFaces
   TammesContactGraphs.GlobalOpt.ActiveMapConnectivity
   TammesContactGraphs.GlobalOpt.SphericalPerimeter
+  TammesContactGraphs.GlobalOpt.RattlerFaces
+  TammesContactGraphs.GlobalOpt.Completeness
 )
 
 LOG_DIR="${CI_LOG_DIR:-/tmp/tammes-lean-ci-logs}"
@@ -156,7 +158,7 @@ import pathlib, re, sys
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 REQUIRED_MIN_CHECKS = {
     "scripts/Axioms.lean": 23,
-    "scripts/AxiomsM5.lean": 68,
+    "scripts/AxiomsM5.lean": 125,
 }
 
 errors = []
@@ -190,7 +192,7 @@ if errors:
         print(f"ERROR: axiom audit integrity check failed: {err}", file=sys.stderr)
     sys.exit(1)
 
-print("Axiom audit script integrity check PASSED (M3/M4 >= 23, M5 >= 68, standard axioms only).")
+print("Axiom audit script integrity check PASSED (M3/M4 >= 23, M5 >= 125, standard axioms only).")
 '
 }
 
