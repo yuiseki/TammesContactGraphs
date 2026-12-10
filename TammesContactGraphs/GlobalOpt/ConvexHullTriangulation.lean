@@ -3486,3 +3486,64 @@ lemma triClosedSet_inter_nonempty_implies_facet_inter_nonempty {n : ℕ} {q : Fi
     have heq : inner ℝ u₁.1 (q (triV2 hq_inj t₂)).1 = h₁ := by
       rcases mul_eq_zero.mp h0 with h | h <;> linarith
     exact ⟨triV2 hq_inj t₂, Finset.mem_inter.mpr ⟨hmem_of_eq heq, triV2_mem hq_inj t₂⟩⟩
+
+/-- Any two vertices belonging to the same convex-hull facet are connected by a path of darts
+in `hullTriMap`. -/
+lemma hullTriMap_facet_vertex_connected
+    {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧
+      ∀ y : Danzer17.E3, ‖y‖ < ε →
+        y ∈ convexHull ℝ (Set.range fun i => (q i).1))
+    {S : Finset (Fin n)}
+    (hS : IsFacet q S)
+    {a b : Fin n}
+    (ha : a ∈ S) (hb : b ∈ S) :
+    Relation.ReflTransGen
+      (fun u v => ∃ d : HullDart q,
+        (hullTriMap hq_inj hball).src d = u ∧
+        (hullTriMap hq_inj hball).src
+          ((hullTriMap hq_inj hball).inv d) = v)
+      a b := by
+  let E : Fin n → Fin n → Prop := fun u v =>
+    ∃ d : HullDart q,
+      (hullTriMap hq_inj hball).src d = u ∧
+      (hullTriMap hq_inj hball).src ((hullTriMap hq_inj hball).inv d) = v
+  have hE_symm : ∀ {u v : Fin n}, E u v → E v u := by
+    rintro u v ⟨d, hdu, hdv⟩
+    refine ⟨(hullTriMap hq_inj hball).inv d, hdv, ?_⟩
+    change hullSrc hq_inj (hullInvFun hq_inj hball (hullInvFun hq_inj hball d)) = u
+    rw [hullInvFun_invol hq_inj hball d]
+    exact hdu
+  have hR_symm : ∀ {u v : Fin n}, Relation.ReflTransGen E u v → Relation.ReflTransGen E v u := by
+    intro u v h
+    induction h with
+    | refl => exact Relation.ReflTransGen.refl
+    | tail _ hstep ih =>
+        exact Relation.ReflTransGen.trans (Relation.ReflTransGen.single (hE_symm hstep)) ih
+  have hstep_cyc : ∀ k : Fin S.card,
+      E (facetCycle hq_inj hS k) (facetCycle hq_inj hS (cycNext k)) := by
+    intro k
+    obtain ⟨d, -, hd_src, hd_dst⟩ := facet_boundary_dart_of_edge hq_inj hS k
+    refine ⟨d, hd_src, ?_⟩
+    change hullSrc hq_inj (hullInvFun hq_inj hball d) = facetCycle hq_inj hS (cycNext k)
+    exact (hullInvFun_spec hq_inj hball d).1.trans hd_dst
+  have h0_lt : 0 < S.card := by have := hS.1; omega
+  have hfrom0 : ∀ (m : ℕ) (hm : m < S.card),
+      Relation.ReflTransGen E
+        (facetCycle hq_inj hS ⟨0, h0_lt⟩)
+        (facetCycle hq_inj hS ⟨m, hm⟩) := by
+    intro m
+    induction m with
+    | zero => intro _; exact Relation.ReflTransGen.refl
+    | succ m ih =>
+        intro hm
+        have hm' : m < S.card := Nat.lt_of_succ_lt hm
+        have hnxt : cycNext (⟨m, hm'⟩ : Fin S.card) = ⟨m + 1, hm⟩ := by
+          ext; simp [cycNext, Nat.mod_eq_of_lt hm]
+        have hstep : E (facetCycle hq_inj hS ⟨m, hm'⟩) (facetCycle hq_inj hS ⟨m + 1, hm⟩) := by
+          rw [← hnxt]; exact hstep_cyc ⟨m, hm'⟩
+        exact Relation.ReflTransGen.tail (ih hm') hstep
+  obtain ⟨i, rfl⟩ := facetCycle_surj hq_inj hS ha
+  obtain ⟨j, rfl⟩ := facetCycle_surj hq_inj hS hb
+  exact Relation.ReflTransGen.trans (hR_symm (hfrom0 i.1 i.2)) (hfrom0 j.1 j.2)
