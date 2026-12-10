@@ -3296,3 +3296,81 @@ lemma hullTriMap_faceCount_eq {n : ℕ} {q : Fin n → UnitSphere}
   unfold cycleCount
   classical
   convert Fintype.card_congr e
+
+/-- Every closed fan triangle `triClosedSet hq_inj t` is a closed subset of `UnitSphere`. -/
+lemma isClosed_triClosedSet {n : ℕ} {q : Fin n → UnitSphere} (hq_inj : Function.Injective q)
+    (t : HullTriangle q) : IsClosed (triClosedSet hq_inj t) := by
+  have hcont : ∀ v : Danzer17.E3, IsClosed {r : UnitSphere | 0 ≤ inner ℝ r.1 v} := fun v =>
+    isClosed_le continuous_const (continuous_subtype_val.inner continuous_const)
+  have heq : triClosedSet hq_inj t =
+      {r : UnitSphere | 0 ≤ inner ℝ r.1
+        (sphericalCross (q (triV0 hq_inj t)).1 (q (triV1 hq_inj t)).1)} ∩
+      ({r : UnitSphere | 0 ≤ inner ℝ r.1
+        (sphericalCross (q (triV1 hq_inj t)).1 (q (triV2 hq_inj t)).1)} ∩
+       {r : UnitSphere | 0 ≤ inner ℝ r.1
+        (sphericalCross (q (triV2 hq_inj t)).1 (q (triV0 hq_inj t)).1)}) := by
+    ext r
+    exact mem_vertexSphericalTriangle_iff (tri_isPositiveSphericalTriangle hq_inj t)
+  rw [heq]
+  exact (hcont _).inter ((hcont _).inter (hcont _))
+
+/-- The finite union of closed fan triangles `triClosedSet hq_inj t` covers the entire sphere. -/
+lemma iUnion_triClosedSet_eq_univ {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (⋃ t : HullTriangle q, triClosedSet hq_inj t) = Set.univ := by
+  have hclosed : IsClosed (⋃ t : HullTriangle q, triClosedSet hq_inj t) :=
+    isClosed_iUnion_of_finite (isClosed_triClosedSet hq_inj)
+  have hdense : Dense (Set.univ \ hullBadSet q) := by
+    rw [dense_iff_inter_open]
+    intro U hU ⟨c, hc⟩
+    obtain ⟨ε, hε_pos, hball_U⟩ := Metric.isOpen_iff.mp hU c hc
+    let δ : ℝ := min (ε / 2) 1
+    have hδ_pos : 0 < δ := lt_min (half_pos hε_pos) zero_lt_one
+    have hδ_le_one : δ ≤ 1 := min_le_right _ _
+    have hδ_lt_ε : δ < ε := lt_of_le_of_lt (min_le_left _ _) (half_lt_self hε_pos)
+    let a : ℝ := Real.arccos (1 - δ ^ 2 / 2)
+    have hcos_a : Real.cos a = 1 - δ ^ 2 / 2 :=
+      Real.cos_arccos (by nlinarith) (by nlinarith)
+    have ha_nonneg : 0 ≤ a := Real.arccos_nonneg _
+    have ha_le_pi : a ≤ Real.pi := Real.arccos_le_pi _
+    have hcap_sub : openCap c a ⊆ U := by
+      intro x hx
+      apply hball_U
+      rw [Metric.mem_ball]
+      have hlt_cos : Real.cos a < Real.cos (geoDist c x) :=
+        Real.strictAntiOn_cos ⟨geoDist_nonneg c x, geoDist_le_pi c x⟩ ⟨ha_nonneg, ha_le_pi⟩ hx
+      have hcos_geo : Real.cos (geoDist c x) = inner ℝ c.1 x.1 := by
+        rw [geoDist_eq_arccos_inner]
+        exact Real.cos_arccos (neg_one_le_inner c x) (inner_le_one c x)
+      rw [hcos_a, hcos_geo] at hlt_cos
+      have hdist_sq : dist x c ^ 2 < δ ^ 2 := by
+        have hdx : dist x c = ‖c.1 - x.1‖ := by
+          rw [Subtype.dist_eq, dist_eq_norm, norm_sub_rev]
+        rw [hdx, sq_norm_sub_unit c x]
+        linarith
+      have hdist_lt_δ : dist x c < δ := by
+        nlinarith [dist_nonneg (x := x) (y := c)]
+      exact lt_trans hdist_lt_δ hδ_lt_ε
+    have hcap_pos : 0 < surfaceAreaMeasure (openCap c a) := by
+      rw [surfaceAreaMeasure_openCap_ennreal ha_nonneg ha_le_pi, hcos_a]
+      have harea_eq : 2 * Real.pi * (1 - (1 - δ ^ 2 / 2)) = Real.pi * δ ^ 2 := by ring
+      rw [harea_eq]
+      exact ENNReal.ofReal_pos.mpr (by positivity)
+    by_contra hnot
+    have hU_sub : U ⊆ hullBadSet q := by
+      intro x hxU
+      by_contra hxnot
+      exact hnot ⟨x, hxU, Set.mem_univ x, hxnot⟩
+    have hle_zero : surfaceAreaMeasure (openCap c a) ≤ 0 := by
+      calc
+        surfaceAreaMeasure (openCap c a)
+            ≤ surfaceAreaMeasure U := measure_mono hcap_sub
+        _ ≤ surfaceAreaMeasure (hullBadSet q) := measure_mono hU_sub
+        _ = 0 := surfaceAreaMeasure_hullBadSet_zero q
+    exact (not_le_of_gt hcap_pos) hle_zero
+  have hsub : Set.univ \ hullBadSet q ⊆ ⋃ t : HullTriangle q, triClosedSet hq_inj t :=
+    (univ_diff_badSet_subset_iUnion_openTriangles hq_inj hball).trans
+      (Set.iUnion_mono (triOpen_subset_triClosed hq_inj))
+  exact Set.Subset.antisymm (Set.subset_univ _) (hdense.closure_eq ▸ closure_minimal hsub hclosed)
