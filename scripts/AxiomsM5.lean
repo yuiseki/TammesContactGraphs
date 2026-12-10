@@ -296,3 +296,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_facet_vertex_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms hullTriMap_facet_vertex_connected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_isConnected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullTriMap_isConnected
