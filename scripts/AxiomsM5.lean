@@ -3,6 +3,7 @@ import TammesContactGraphs.GlobalOpt.ContactGeom
 import TammesContactGraphs.GlobalOpt.Normalization
 import TammesContactGraphs.GlobalOpt.CombinatorialMap
 import TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
+import TammesContactGraphs.GlobalOpt.SphericalFaces
 
 /-!
 # M5 Axiom Audit (Completed Modules)
@@ -312,3 +313,45 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_euler_eq_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms hullTriMap_euler_eq_two
+
+/-! ## SphericalFaces.lean -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_endpoint_support_pos' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_endpoint_support_pos
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_endpoint_support_pos_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_endpoint_support_pos_left
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_shared_edge_last_support_pos' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_shared_edge_last_support_pos
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_shared_edge_first_support_pos' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_shared_edge_first_support_pos
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_crossing_vec_span' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_crossing_vec_span
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_crossing_cone_pos' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_crossing_cone_pos
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_shared_edge_crossing_cone_pos' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_shared_edge_crossing_cone_pos
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_edge_v1_pos_v2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_edge_v1_pos_v2
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_strictlyConvexSphPoly' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_strictlyConvexSphPoly
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_sphericalPolygon_closedSet_eq_union' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_sphericalPolygon_closedSet_eq_union
