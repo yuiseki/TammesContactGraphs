@@ -106,6 +106,353 @@ theorem activeMap_two_connected {p : Fin 17 → UnitSphere} (hp : IsMinEdgeOptim
   exact ⟨hV3, two_connected_of_vertex_simple_faces M hconn hV3
     (vertex_simple_faces_of_strictlyConvex hface_convex)⟩
 
+/-! ## Checkpoint B-3b: Spherical Diagonals -/
+
+/-- Normalize a nonzero vector in `E3` to `UnitSphere`. -/
+def unitNormalize (x : Danzer17.E3) (hx : x ≠ 0) : UnitSphere :=
+  ⟨‖x‖⁻¹ • x, by
+    rw [norm_smul, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr (norm_pos_iff.mpr hx)),
+      inv_mul_cancel₀ (norm_ne_zero_iff.mpr hx)]⟩
+
+/-- Any two distinct vertices of a strictly convex spherical polygon are non-antipodal:
+`(v a).1 + (v b).1 ≠ 0`. -/
+lemma strictlyConvexSphPoly_vertex_add_ne_zero {L : ℕ} {v : Fin L → UnitSphere}
+    (hv : StrictlyConvexSphPoly v) {a b : Fin L} (hab : a ≠ b) :
+    (v a).1 + (v b).1 ≠ 0 := by
+  have hL : 3 ≤ L := hv.1
+  intro hsum
+  have hneg : (v b).1 = (-1 : ℝ) • (v a).1 := by
+    rw [neg_one_smul]
+    exact eq_neg_of_add_eq_zero_right hsum
+  by_cases hnext : b = cycNext a
+  · let k : Fin L := cycNext b
+    have hka : k ≠ a := by
+      intro h
+      have h1 : (cycNext b).1 = a.1 := congrArg Fin.val h
+      have h2 : b.1 = (cycNext a).1 := congrArg Fin.val hnext
+      rw [cycNext_val_eq] at h1 h2
+      split_ifs at h1 h2 <;> omega
+    have hkb : k ≠ cycNext a := by
+      rw [← hnext]
+      intro h
+      have h1 : (cycNext b).1 = b.1 := congrArg Fin.val h
+      rw [cycNext_val_eq] at h1
+      split_ifs at h1 <;> omega
+    have hpos := hv.2 a k hka hkb
+    rw [← hnext, hneg, sphericalCross_smul_right, sphericalCross_self, smul_zero,
+      inner_zero_right] at hpos
+    exact lt_irrefl 0 hpos
+  · have hpos := hv.2 a b (Ne.symm hab) hnext
+    rw [hneg, inner_smul_left, inner_sphericalCross_self_left, mul_zero] at hpos
+    exact lt_irrefl 0 hpos
+
+/-- The spherical midpoint `unitNormalize ((v a).1 + (v b).1)` of any two distinct vertices of a
+strictly convex spherical polygon lies in its closed region. -/
+lemma sphericalDiagonalMidpoint_mem_closed {L : ℕ} {v : Fin L → UnitSphere}
+    (hv : StrictlyConvexSphPoly v) {a b : Fin L} (hab : a ≠ b) :
+    unitNormalize ((v a).1 + (v b).1) (strictlyConvexSphPoly_vertex_add_ne_zero hv hab) ∈
+      closedSphericalPolygon v := by
+  intro i
+  simp only [unitNormalize, inner_smul_left, inner_add_left, RCLike.conj_to_real]
+  have hinv : 0 < ‖(v a).1 + (v b).1‖⁻¹ :=
+    inv_pos.mpr (norm_pos_iff.mpr (strictlyConvexSphPoly_vertex_add_ne_zero hv hab))
+  have ha : 0 ≤ inner ℝ (v a).1 (sphericalCross (v i).1 (v (cycNext i)).1) :=
+    strictlyConvexSphPoly_vertex_mem_closed hv a i
+  have hb : 0 ≤ inner ℝ (v b).1 (sphericalCross (v i).1 (v (cycNext i)).1) :=
+    strictlyConvexSphPoly_vertex_mem_closed hv b i
+  exact mul_nonneg (le_of_lt hinv) (add_nonneg ha hb)
+
+/-- The spherical midpoint of two non-adjacent distinct vertices of a strictly convex spherical
+polygon lies strictly in its open region. -/
+lemma sphericalDiagonalMidpoint_mem_open {L : ℕ} {v : Fin L → UnitSphere}
+    (hv : StrictlyConvexSphPoly v) {a b : Fin L} (hab : a ≠ b)
+    (h1 : b ≠ cycNext a) (h2 : a ≠ cycNext b) :
+    unitNormalize ((v a).1 + (v b).1) (strictlyConvexSphPoly_vertex_add_ne_zero hv hab) ∈
+      openSphericalPolygon v := by
+  intro i
+  simp only [unitNormalize, inner_smul_left, inner_add_left, RCLike.conj_to_real]
+  have hinv : 0 < ‖(v a).1 + (v b).1‖⁻¹ :=
+    inv_pos.mpr (norm_pos_iff.mpr (strictlyConvexSphPoly_vertex_add_ne_zero hv hab))
+  have ha : 0 ≤ inner ℝ (v a).1 (sphericalCross (v i).1 (v (cycNext i)).1) :=
+    strictlyConvexSphPoly_vertex_mem_closed hv a i
+  have hb : 0 ≤ inner ℝ (v b).1 (sphericalCross (v i).1 (v (cycNext i)).1) :=
+    strictlyConvexSphPoly_vertex_mem_closed hv b i
+  have hsum_pos : 0 < inner ℝ (v a).1 (sphericalCross (v i).1 (v (cycNext i)).1) +
+      inner ℝ (v b).1 (sphericalCross (v i).1 (v (cycNext i)).1) := by
+    by_cases hai : a = i
+    · subst hai
+      have hbi : b ≠ a := Ne.symm hab
+      have hb_pos := hv.2 a b hbi h1
+      linarith
+    · by_cases ha_next : a = cycNext i
+      · have hbi : b ≠ i := fun h => h2 (h ▸ ha_next)
+        have hb_next : b ≠ cycNext i := fun h => hab (ha_next.trans h.symm)
+        have hb_pos := hv.2 i b hbi hb_next
+        linarith
+      · have ha_pos := hv.2 i a hai ha_next
+        linarith
+  exact mul_pos hinv hsum_pos
+
+/-! ## Checkpoint B-3c: Face Intersection Restrictions -/
+
+/-- Every strictly convex spherical polygon has a nonempty open interior (constructed by normalizing
+the sum of its vertices). -/
+lemma exists_mem_openSphericalPolygon {L : ℕ} {v : Fin L → UnitSphere}
+    (hv : StrictlyConvexSphPoly v) :
+    ∃ r₀ : UnitSphere, r₀ ∈ openSphericalPolygon v := by
+  have hL : 3 ≤ L := hv.1
+  let S : Danzer17.E3 := ∑ k : Fin L, (v k).1
+  have hS_inner : ∀ i : Fin L,
+      0 < inner ℝ S (sphericalCross (v i).1 (v (cycNext i)).1) := by
+    intro i
+    simp only [S, sum_inner]
+    refine Finset.sum_pos' (fun k _ => strictlyConvexSphPoly_vertex_mem_closed hv k i) ?_
+    let j : Fin L := cycNext (cycNext i)
+    have hji : j ≠ i := by
+      intro h
+      have h1 : (cycNext (cycNext i)).1 = i.1 := congrArg Fin.val h
+      rw [cycNext_val_eq, cycNext_val_eq] at h1
+      split_ifs at h1 <;> omega
+    have hj_next : j ≠ cycNext i := by
+      intro h
+      have h1 : (cycNext (cycNext i)).1 = (cycNext i).1 := congrArg Fin.val h
+      rw [cycNext_val_eq] at h1
+      split_ifs at h1 <;> omega
+    exact ⟨j, Finset.mem_univ j, hv.2 i j hji hj_next⟩
+  have hS_ne : S ≠ 0 := by
+    intro h0
+    have hpos := hS_inner ⟨0, by omega⟩
+    rw [h0, inner_zero_left] at hpos
+    exact lt_irrefl 0 hpos
+  refine ⟨unitNormalize S hS_ne, fun i => ?_⟩
+  simp only [unitNormalize, inner_smul_left, RCLike.conj_to_real]
+  exact mul_pos (inv_pos.mpr (norm_pos_iff.mpr hS_ne)) (hS_inner i)
+
+/-- Every point of the closed region of a strictly convex spherical polygon lies in the closure of
+its open region. -/
+lemma closedSphericalPolygon_subset_closure_open {L : ℕ} {v : Fin L → UnitSphere}
+    (hv : StrictlyConvexSphPoly v) :
+    closedSphericalPolygon v ⊆ closure (openSphericalPolygon v) := by
+  have hL : 3 ≤ L := hv.1
+  obtain ⟨r₀, hr₀⟩ := exists_mem_openSphericalPolygon hv
+  intro r hr
+  rw [Metric.mem_closure_iff]
+  intro ε hε
+  let t : ℝ := min (1 / 2) (ε / 8)
+  have ht_pos : 0 < t := lt_min (by norm_num) (by linarith)
+  have ht_le_half : t ≤ 1 / 2 := min_le_left _ _
+  have ht_le_eps : t ≤ ε / 8 := min_le_right _ _
+  let x : Danzer17.E3 := r.1 + t • r₀.1
+  have hx_inner : ∀ i : Fin L,
+      0 < inner ℝ x (sphericalCross (v i).1 (v (cycNext i)).1) := by
+    intro i
+    simp only [x, inner_add_left, inner_smul_left, RCLike.conj_to_real]
+    have h1 : 0 ≤ inner ℝ r.1 (sphericalCross (v i).1 (v (cycNext i)).1) := hr i
+    have h2 : 0 < inner ℝ r₀.1 (sphericalCross (v i).1 (v (cycNext i)).1) := hr₀ i
+    nlinarith
+  have hx_ne : x ≠ 0 := by
+    intro h0
+    have hpos := hx_inner ⟨0, by omega⟩
+    rw [h0, inner_zero_left] at hpos
+    exact lt_irrefl 0 hpos
+  let p_t : UnitSphere := unitNormalize x hx_ne
+  refine ⟨p_t, fun i => ?_, ?_⟩
+  · simp only [p_t, unitNormalize, inner_smul_left, RCLike.conj_to_real]
+    exact mul_pos (inv_pos.mpr (norm_pos_iff.mpr hx_ne)) (hx_inner i)
+  · rw [Subtype.dist_eq, dist_eq_norm]
+    have hxr : ‖x - r.1‖ = t := by
+      have hsub : x - r.1 = t • r₀.1 := by simp [x]
+      rw [hsub, norm_smul, Real.norm_eq_abs, abs_of_pos ht_pos, r₀.2, mul_one]
+    have hnorm_diff : |‖x‖ - 1| ≤ t := by
+      have h1 : |‖x‖ - ‖r.1‖| ≤ ‖x - r.1‖ := abs_norm_sub_norm_le x r.1
+      rw [r.2, hxr] at h1
+      exact h1
+    have hnorm_ge : 1 / 2 ≤ ‖x‖ := by
+      have h := (abs_le.mp hnorm_diff).1
+      linarith
+    have hnorm_pos : 0 < ‖x‖ := by linarith
+    have hrewrite : r.1 - p_t.1 = ‖x‖⁻¹ • ((‖x‖ - 1) • r.1 - (x - r.1)) := by
+      simp only [p_t, unitNormalize, smul_sub, sub_smul, one_smul]
+      rw [smul_smul, inv_mul_cancel₀ (ne_of_gt hnorm_pos), one_smul]
+      abel
+    rw [hrewrite, norm_smul, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hnorm_pos)]
+    have htri : ‖(‖x‖ - 1) • r.1 - (x - r.1)‖ ≤ 2 * t := by
+      calc ‖(‖x‖ - 1) • r.1 - (x - r.1)‖
+          ≤ ‖(‖x‖ - 1) • r.1‖ + ‖x - r.1‖ := norm_sub_le _ _
+        _ = |‖x‖ - 1| * ‖r.1‖ + t := by rw [norm_smul, Real.norm_eq_abs, hxr]
+        _ = |‖x‖ - 1| + t := by rw [r.2, mul_one]
+        _ ≤ t + t := by linarith
+        _ = 2 * t := by ring
+    have hbound : ‖x‖⁻¹ * ‖(‖x‖ - 1) • r.1 - (x - r.1)‖ ≤ 4 * t := by
+      calc ‖x‖⁻¹ * ‖(‖x‖ - 1) • r.1 - (x - r.1)‖
+          ≤ ‖x‖⁻¹ * (2 * t) := by
+            exact mul_le_mul_of_nonneg_left htri (le_of_lt (inv_pos.mpr hnorm_pos))
+        _ ≤ 2 * (2 * t) := by
+            have hinv_le : ‖x‖⁻¹ ≤ 2 := by
+              rw [inv_le_comm₀ hnorm_pos (by norm_num : (0 : ℝ) < 2)]
+              linarith
+            nlinarith
+        _ = 4 * t := by ring
+    linarith
+
+/-- If two open sets are disjoint, then the first is disjoint from any subset of the closure of
+the second. -/
+lemma disjoint_open_of_subset_closure {X : Type*} [TopologicalSpace X]
+    {U V C : Set X} (hU : IsOpen U) (hdisj : Disjoint U V) (hC : C ⊆ closure V) :
+    Disjoint U C := by
+  rw [Set.disjoint_left]
+  intro x hxU hxC
+  obtain ⟨y, hyU, hyV⟩ := mem_closure_iff.mp (hC hxC) U hU hxU
+  exact Set.disjoint_left.mp hdisj hyU hyV
+
+/-- In a combinatorial map with strictly convex faces and pairwise disjoint open faces, the open
+region of any face is disjoint from the closed region of any distinct face. -/
+lemma faceOpenSet_disjoint_faceClosedSet {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {M : CombMap (Fin m) D}
+    (hface_convex : ∀ d : D, StrictlyConvexSphPoly (faceCyclePoly q M d))
+    (hface_disjoint : ∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
+      Disjoint (faceOpenSet q M d₁) (faceOpenSet q M d₂))
+    {d₁ d₂ : D} (hnot : ¬ M.facePerm.SameCycle d₁ d₂) :
+    Disjoint (faceOpenSet q M d₁) (faceClosedSet q M d₂) :=
+  disjoint_open_of_subset_closure (isOpen_openSphericalPolygon _)
+    (hface_disjoint d₁ d₂ hnot)
+    (closedSphericalPolygon_subset_closure_open (hface_convex d₂))
+
+private lemma src_facePerm_eq_src_inv {V D : Type} [Fintype V] [DecidableEq V]
+    [Fintype D] [DecidableEq D] (M : CombMap V D) (x : D) :
+    M.src (M.facePerm x) = M.src (M.inv x) := by
+  have h := M.src_rot (M.rot.symm (M.inv x))
+  simpa [CombMap.facePerm] using h.symm
+
+/-- If two vertices `u, v` are non-adjacent in `M`, then at most one face of `M` contains both `u`
+and `v`. -/
+lemma face_sameCycle_of_nonadj_shared_vertices {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {M : CombMap (Fin m) D}
+    (hface_convex : ∀ d : D, StrictlyConvexSphPoly (faceCyclePoly q M d))
+    (hface_disjoint : ∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
+      Disjoint (faceOpenSet q M d₁) (faceOpenSet q M d₂))
+    {u v : Fin m} (huv : u ≠ v)
+    (hnonadj : ¬ ∃ d : D, M.src d = u ∧ M.src (M.inv d) = v)
+    {d₁ d₂ x₁ y₁ x₂ y₂ : D}
+    (hx1 : M.facePerm.SameCycle d₁ x₁) (hy1 : M.facePerm.SameCycle d₁ y₁)
+    (hux1 : M.src x₁ = u) (hvy1 : M.src y₁ = v)
+    (hx2 : M.facePerm.SameCycle d₂ x₂) (hy2 : M.facePerm.SameCycle d₂ y₂)
+    (hux2 : M.src x₂ = u) (hvy2 : M.src y₂ = v) :
+    M.facePerm.SameCycle d₁ d₂ := by
+  by_contra hnot
+  have hmem_open : ∀ {d x y : D},
+      M.facePerm.SameCycle d x → M.facePerm.SameCycle d y →
+      M.src x = u → M.src y = v →
+      ∃ hne : (q u).1 + (q v).1 ≠ 0, unitNormalize ((q u).1 + (q v).1) hne ∈ faceOpenSet q M d := by
+    intro d x y hx hy hux hvy
+    obtain ⟨i, hi⟩ := (facePerm_sameCycle_iff_exists_pow M d x).mp hx
+    obtain ⟨j, hj⟩ := (facePerm_sameCycle_iff_exists_pow M d y).mp hy
+    have hij : i ≠ j := by
+      intro h; subst h; exact huv (hux.symm.trans (congrArg M.src (hi.symm.trans hj) |>.trans hvy))
+    have hvi : faceCyclePoly q M d i = q u := by
+      simp [faceCyclePoly, faceCycleVerts, hi, hux]
+    have hvj : faceCyclePoly q M d j = q v := by
+      simp [faceCyclePoly, faceCycleVerts, hj, hvy]
+    have h1 : j ≠ cycNext i := by
+      intro h
+      apply hnonadj
+      refine ⟨x, hux, ?_⟩
+      rw [← src_facePerm_eq_src_inv M x, ← hi, ← facePerm_pow_cycNext M d i, ← h, hj, hvy]
+    have h2 : i ≠ cycNext j := by
+      intro h
+      apply hnonadj
+      refine ⟨M.inv y, ?_, ?_⟩
+      · rw [← src_facePerm_eq_src_inv M y, ← hj, ← facePerm_pow_cycNext M d j, ← h, hi, hux]
+      · calc M.src (M.inv (M.inv y)) = M.src ((M.inv * M.inv) y) := rfl
+          _ = M.src y := by rw [M.inv_inv, Equiv.Perm.one_apply]
+          _ = v := hvy
+    have hne_poly := strictlyConvexSphPoly_vertex_add_ne_zero (hface_convex d) hij
+    have hne_uv : (q u).1 + (q v).1 ≠ 0 := by rwa [hvi, hvj] at hne_poly
+    refine ⟨hne_uv, ?_⟩
+    have hm := sphericalDiagonalMidpoint_mem_open (hface_convex d) hij h1 h2
+    have hpt : unitNormalize ((q u).1 + (q v).1) hne_uv =
+        unitNormalize ((faceCyclePoly q M d i).1 + (faceCyclePoly q M d j).1) hne_poly := by
+      apply Subtype.ext
+      simp only [unitNormalize, hvi, hvj]
+    rw [hpt]
+    exact hm
+  obtain ⟨hne1, hm1⟩ := hmem_open hx1 hy1 hux1 hvy1
+  obtain ⟨hne2, hm2⟩ := hmem_open hx2 hy2 hux2 hvy2
+  exact Set.disjoint_left.mp (hface_disjoint d₁ d₂ hnot) hm1 hm2
+
+/-- If `d_uv` is a dart connecting `u` to `v` (`M.src d_uv = u`, `M.src (M.inv d_uv) = v`), then
+any face containing both `u` and `v` must be one of the two faces incident to the edge `d_uv`
+(i.e. the face of `d_uv` or the face of `M.inv d_uv`). -/
+lemma face_sameCycle_of_adj_shared_vertices {m : ℕ} {D : Type} [Fintype D] [DecidableEq D]
+    {q : Fin m → UnitSphere} {M : CombMap (Fin m) D}
+    (hface_convex : ∀ d : D, StrictlyConvexSphPoly (faceCyclePoly q M d))
+    (hface_disjoint : ∀ d₁ d₂ : D, ¬ M.facePerm.SameCycle d₁ d₂ →
+      Disjoint (faceOpenSet q M d₁) (faceOpenSet q M d₂))
+    {u v : Fin m} {d_uv : D} (hdu : M.src d_uv = u) (hdv : M.src (M.inv d_uv) = v)
+    {d x y : D}
+    (hx : M.facePerm.SameCycle d x) (hy : M.facePerm.SameCycle d y)
+    (hux : M.src x = u) (hvy : M.src y = v) :
+    M.facePerm.SameCycle d d_uv ∨ M.facePerm.SameCycle d (M.inv d_uv) := by
+  by_contra hnot
+  push Not at hnot
+  obtain ⟨hnot1, hnot2⟩ := hnot
+  have huv : u ≠ v := by
+    rw [← hdu, ← hdv]
+    exact (M.no_self_loop d_uv).symm
+  obtain ⟨i, hi⟩ := (facePerm_sameCycle_iff_exists_pow M d x).mp hx
+  obtain ⟨j, hj⟩ := (facePerm_sameCycle_iff_exists_pow M d y).mp hy
+  have hij : i ≠ j := by
+    intro h; subst h; exact huv (hux.symm.trans (congrArg M.src (hi.symm.trans hj) |>.trans hvy))
+  have h1 : j ≠ cycNext i := by
+    intro h
+    have hx_inv : M.src (M.inv x) = v := by
+      rw [← src_facePerm_eq_src_inv M x, ← hi, ← facePerm_pow_cycNext M d i, ← h, hj, hvy]
+    have hx_eq : x = d_uv := M.no_multi_edge x d_uv (hux.trans hdu.symm) (hx_inv.trans hdv.symm)
+    exact hnot1 (hx_eq ▸ hx)
+  have h2 : i ≠ cycNext j := by
+    intro h
+    have hy_inv : M.src (M.inv y) = u := by
+      rw [← src_facePerm_eq_src_inv M y, ← hj, ← facePerm_pow_cycNext M d j, ← h, hi, hux]
+    have hd_inv_inv : M.src (M.inv (M.inv d_uv)) = u := by
+      calc M.src (M.inv (M.inv d_uv)) = M.src ((M.inv * M.inv) d_uv) := rfl
+        _ = M.src d_uv := by rw [M.inv_inv, Equiv.Perm.one_apply]
+        _ = u := hdu
+    have hy_eq : y = M.inv d_uv :=
+      M.no_multi_edge y (M.inv d_uv) (hvy.trans hdv.symm) (hy_inv.trans hd_inv_inv.symm)
+    exact hnot2 (hy_eq ▸ hy)
+  have hvi : faceCyclePoly q M d i = q u := by
+    simp [faceCyclePoly, faceCycleVerts, hi, hux]
+  have hvj : faceCyclePoly q M d j = q v := by
+    simp [faceCyclePoly, faceCycleVerts, hj, hvy]
+  have hne_poly := strictlyConvexSphPoly_vertex_add_ne_zero (hface_convex d) hij
+  have hne_uv : (q u).1 + (q v).1 ≠ 0 := by rwa [hvi, hvj] at hne_poly
+  have hm_open : unitNormalize ((q u).1 + (q v).1) hne_uv ∈ faceOpenSet q M d := by
+    have hm := sphericalDiagonalMidpoint_mem_open (hface_convex d) hij h1 h2
+    have hpt : unitNormalize ((q u).1 + (q v).1) hne_uv =
+        unitNormalize ((faceCyclePoly q M d i).1 + (faceCyclePoly q M d j).1) hne_poly := by
+      apply Subtype.ext
+      simp only [unitNormalize, hvi, hvj]
+    rwa [hpt]
+  have hL_duv : 3 ≤ faceLen M d_uv := (hface_convex d_uv).1
+  let i0 : Fin (faceLen M d_uv) := ⟨0, by omega⟩
+  let i1 : Fin (faceLen M d_uv) := ⟨1, by omega⟩
+  have h01 : i0 ≠ i1 := by intro h; simp [i0, i1, Fin.ext_iff] at h
+  have hv0 : faceCyclePoly q M d_uv i0 = q u := by
+    simp [faceCyclePoly, faceCycleVerts, i0, pow_zero, Equiv.Perm.one_apply, hdu]
+  have hv1 : faceCyclePoly q M d_uv i1 = q v := by
+    simp [faceCyclePoly, faceCycleVerts, i1, pow_one, src_facePerm_eq_src_inv, hdv]
+  have hne_poly2 := strictlyConvexSphPoly_vertex_add_ne_zero (hface_convex d_uv) h01
+  have hm_closed : unitNormalize ((q u).1 + (q v).1) hne_uv ∈ faceClosedSet q M d_uv := by
+    have hm := sphericalDiagonalMidpoint_mem_closed (hface_convex d_uv) h01
+    have hpt : unitNormalize ((q u).1 + (q v).1) hne_uv =
+        unitNormalize ((faceCyclePoly q M d_uv i0).1 + (faceCyclePoly q M d_uv i1).1) hne_poly2 := by
+      apply Subtype.ext
+      simp only [unitNormalize, hv0, hv1]
+    rwa [hpt]
+  exact Set.disjoint_left.mp
+    (faceOpenSet_disjoint_faceClosedSet hface_convex hface_disjoint hnot1)
+    hm_open hm_closed
+
 end
 
 end TammesContactGraphs.GlobalOpt

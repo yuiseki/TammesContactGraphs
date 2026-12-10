@@ -434,3 +434,23 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.activeMap_two_connected' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms activeMap_two_connected
+
+/-- info: 'TammesContactGraphs.GlobalOpt.sphericalDiagonalMidpoint_mem_closed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sphericalDiagonalMidpoint_mem_closed
+
+/-- info: 'TammesContactGraphs.GlobalOpt.sphericalDiagonalMidpoint_mem_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sphericalDiagonalMidpoint_mem_open
+
+/-- info: 'TammesContactGraphs.GlobalOpt.closedSphericalPolygon_subset_closure_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms closedSphericalPolygon_subset_closure_open
+
+/-- info: 'TammesContactGraphs.GlobalOpt.face_sameCycle_of_nonadj_shared_vertices' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms face_sameCycle_of_nonadj_shared_vertices
+
+/-- info: 'TammesContactGraphs.GlobalOpt.face_sameCycle_of_adj_shared_vertices' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms face_sameCycle_of_adj_shared_vertices
