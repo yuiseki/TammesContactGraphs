@@ -343,3 +343,11 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.glue_shared_edge_crossing_cone_pos' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms glue_shared_edge_crossing_cone_pos
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_edge_v1_pos_v2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_edge_v1_pos_v2
+
+/-- info: 'TammesContactGraphs.GlobalOpt.glue_strictlyConvexSphPoly' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms glue_strictlyConvexSphPoly

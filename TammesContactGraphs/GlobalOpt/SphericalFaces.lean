@@ -326,6 +326,251 @@ lemma glue_shared_edge_crossing_cone_pos {L₁ L₂ : ℕ}
     glue_shared_edge_first_support_pos hv₁ hv₂ hshared0 hshared1 hcorner_b hj
   exact glue_crossing_cone_pos hn hx_pos hy_neg ha_wa hb_wa hx_wa hy_wa hb_wb ha_wb hx_wb hy_wb
 
+/-! ## Checkpoint B-1c: Global Strict Convexity -/
+
+/-- Merged cyclic boundary of two spherical polygons `v₁` (`L₁ ≥ 3`) and `v₂` (`L₂ ≥ 3`)
+sharing the oppositely oriented edge `v₁ 0 = v₂ 1` (`a`) and `v₁ 1 = v₂ 0` (`b`), omitting the
+shared edge: `[v₁ 1, v₁ 2, …, v₁ (L₁ - 1), v₂ 1, v₂ 2, …, v₂ (L₂ - 1)]`. -/
+def gluePolyVertices {L₁ L₂ : ℕ} (hL1 : 3 ≤ L₁) (hL2 : 3 ≤ L₂)
+    (v₁ : Fin L₁ → UnitSphere) (v₂ : Fin L₂ → UnitSphere) :
+    Fin (L₁ + L₂ - 2) → UnitSphere :=
+  fun k =>
+    if h : k.1 < L₁ - 1 then
+      v₁ ⟨k.1 + 1, by omega⟩
+    else
+      v₂ ⟨k.1 - (L₁ - 1) + 1, by omega⟩
+
+/-- Every edge `k → cycNext k` in the first half (`k.1 < L₁ - 1`) of `gluePolyVertices` coincides
+with the non-shared edge `⟨k.1 + 1, _⟩ → cycNext ⟨k.1 + 1, _⟩` of `v₁`. -/
+lemma gluePolyVertices_edge_left {L₁ L₂ : ℕ} (hL1 : 3 ≤ L₁) (hL2 : 3 ≤ L₂)
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hshared0 : v₁ ⟨0, by omega⟩ = v₂ ⟨1, by omega⟩)
+    {k : Fin (L₁ + L₂ - 2)} (hk : k.1 < L₁ - 1) :
+    gluePolyVertices hL1 hL2 v₁ v₂ k = v₁ ⟨k.1 + 1, by omega⟩ ∧
+    gluePolyVertices hL1 hL2 v₁ v₂ (cycNext k) = v₁ (cycNext ⟨k.1 + 1, by omega⟩) := by
+  refine ⟨by simp [gluePolyVertices, hk], ?_⟩
+  have hnextk : (cycNext k).1 = k.1 + 1 := by
+    simp [cycNext, Nat.mod_eq_of_lt (by omega : k.1 + 1 < L₁ + L₂ - 2)]
+  by_cases hk2 : k.1 + 1 < L₁ - 1
+  · have hlt : (cycNext k).1 < L₁ - 1 := by omega
+    have hnext1 : cycNext (⟨k.1 + 1, by omega⟩ : Fin L₁) = ⟨k.1 + 2, by omega⟩ := by
+      ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : k.1 + 2 < L₁)]
+    rw [gluePolyVertices, dite_eq_left hlt, hnext1]
+    congr 1; ext; dsimp; omega
+  · have hge : ¬ (cycNext k).1 < L₁ - 1 := by omega
+    have hnext1 : cycNext (⟨k.1 + 1, by omega⟩ : Fin L₁) = ⟨0, by omega⟩ := by
+      ext; simp [cycNext, show k.1 + 1 + 1 = L₁ by omega]
+    rw [gluePolyVertices, dite_eq_right hge, hnext1, hshared0]
+    congr 1; ext; dsimp; omega
+
+/-- Every edge `k → cycNext k` in the second half (`L₁ - 1 ≤ k.1`) of `gluePolyVertices` coincides
+with the non-shared edge `⟨k.1 - (L₁ - 1) + 1, _⟩ → cycNext ⟨k.1 - (L₁ - 1) + 1, _⟩` of `v₂`. -/
+lemma gluePolyVertices_edge_right {L₁ L₂ : ℕ} (hL1 : 3 ≤ L₁) (hL2 : 3 ≤ L₂)
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hshared1 : v₁ ⟨1, by omega⟩ = v₂ ⟨0, by omega⟩)
+    {k : Fin (L₁ + L₂ - 2)} (hk : ¬ k.1 < L₁ - 1) :
+    gluePolyVertices hL1 hL2 v₁ v₂ k = v₂ ⟨k.1 - (L₁ - 1) + 1, by omega⟩ ∧
+    gluePolyVertices hL1 hL2 v₁ v₂ (cycNext k) =
+      v₂ (cycNext ⟨k.1 - (L₁ - 1) + 1, by omega⟩) := by
+  refine ⟨by simp [gluePolyVertices, hk], ?_⟩
+  by_cases hklast : k.1 + 1 < L₁ + L₂ - 2
+  · have hnextk : (cycNext k).1 = k.1 + 1 := by
+      simp [cycNext, Nat.mod_eq_of_lt hklast]
+    have hge : ¬ (cycNext k).1 < L₁ - 1 := by omega
+    have hnext2 : cycNext (⟨k.1 - (L₁ - 1) + 1, by omega⟩ : Fin L₂) =
+        ⟨k.1 - (L₁ - 1) + 2, by omega⟩ := by
+      ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : k.1 - (L₁ - 1) + 2 < L₂)]
+    rw [gluePolyVertices, dite_eq_right hge, hnext2]
+    congr 1; ext; dsimp; omega
+  · have hnextk : (cycNext k).1 = 0 := by
+      simp [cycNext, show k.1 + 1 = L₁ + L₂ - 2 by omega]
+    have hlt : (cycNext k).1 < L₁ - 1 := by omega
+    have hnext2 : cycNext (⟨k.1 - (L₁ - 1) + 1, by omega⟩ : Fin L₂) = ⟨0, by omega⟩ := by
+      ext; simp [cycNext, show k.1 - (L₁ - 1) + 1 + 1 = L₂ by omega]
+    rw [gluePolyVertices, dite_eq_left hlt, hnext2, ← hshared1]
+    congr 1; ext; dsimp; omega
+
+/-- Every non-shared edge `v₁ i → v₁ (cycNext i)` (`1 ≤ i`) of `v₁` has strictly positive inward
+normal inner product with every non-shared vertex `v₂ j` (`2 ≤ j`) of `v₂`. -/
+lemma glue_edge_v1_pos_v2 {L₁ L₂ : ℕ}
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hv₁ : StrictlyConvexSphPoly v₁) (hv₂ : StrictlyConvexSphPoly v₂)
+    (hshared0 : v₁ ⟨0, by have := hv₁.1; omega⟩ = v₂ ⟨1, by have := hv₂.1; omega⟩)
+    (hshared1 : v₁ ⟨1, by have := hv₁.1; omega⟩ = v₂ ⟨0, by have := hv₂.1; omega⟩)
+    (hcorner_a : 0 < inner ℝ (v₂ ⟨2, by have := hv₂.1; omega⟩).1
+      (sphericalCross (v₁ ⟨L₁ - 1, by have := hv₁.1; omega⟩).1
+        (v₁ ⟨0, by have := hv₁.1; omega⟩).1))
+    (hcorner_b : 0 < inner ℝ (v₁ ⟨2, by have := hv₁.1; omega⟩).1
+      (sphericalCross (v₂ ⟨L₂ - 1, by have := hv₂.1; omega⟩).1
+        (v₂ ⟨0, by have := hv₂.1; omega⟩).1))
+    {i : Fin L₁} (hi : 1 ≤ i.1) {j : Fin L₂} (hj : 2 ≤ j.1) :
+    0 < inner ℝ (v₂ j).1 (sphericalCross (v₁ i).1 (v₁ (cycNext i)).1) := by
+  have hL1 : 3 ≤ L₁ := hv₁.1
+  by_cases hi1 : i.1 = 1
+  · have hieq : i = ⟨1, by omega⟩ := Fin.ext hi1
+    have hnext1 : cycNext (⟨1, by omega⟩ : Fin L₁) = ⟨2, by omega⟩ := by
+      ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 2 < L₁)]
+    rw [hieq, hnext1]
+    exact glue_shared_edge_first_support_pos hv₁ hv₂ hshared0 hshared1 hcorner_b hj
+  · by_cases hilast : i.1 = L₁ - 1
+    · have hieq : i = ⟨L₁ - 1, by omega⟩ := Fin.ext hilast
+      have hnextlast : cycNext (⟨L₁ - 1, by omega⟩ : Fin L₁) = ⟨0, by omega⟩ := by
+        ext; simp [cycNext, show L₁ - 1 + 1 = L₁ by omega]
+      rw [hieq, hnextlast]
+      exact glue_shared_edge_last_support_pos hv₁ hv₂ hshared0 hshared1 hcorner_a hj
+    · obtain ⟨α, β, hα, hβ, hz⟩ :=
+        glue_shared_edge_crossing_cone_pos hv₁ hv₂ hshared0 hshared1 hcorner_a hcorner_b
+          (by omega : 2 ≤ i.1) hj
+      let a := (v₁ ⟨0, by omega⟩).1
+      let b := (v₁ ⟨1, by omega⟩).1
+      let n := sphericalCross a b
+      let w := sphericalCross (v₁ i).1 (v₁ (cycNext i)).1
+      have hnext_i : (cycNext i).1 = i.1 + 1 := by
+        simp [cycNext, Nat.mod_eq_of_lt (by omega : i.1 + 1 < L₁)]
+      have hnext1_0 : cycNext (⟨0, by omega⟩ : Fin L₁) = ⟨1, by omega⟩ := by
+        ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 1 < L₁)]
+      have hx_n : 0 < inner ℝ n (v₁ i).1 := by
+        rw [real_inner_comm]
+        have h := hv₁.2 ⟨0, by omega⟩ i
+          (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+          (by rw [hnext1_0]; intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+        rwa [hnext1_0] at h
+      have ha_w : 0 < inner ℝ a w :=
+        hv₁.2 i ⟨0, by omega⟩
+          (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+          (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+      have hb_w : 0 < inner ℝ b w :=
+        hv₁.2 i ⟨1, by omega⟩
+          (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+          (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+      have hw_eq := congrArg (fun u => inner ℝ u w) hz
+      simp only [inner_add_left, real_inner_smul_left] at hw_eq
+      have hxw : inner ℝ (v₁ i).1 w = 0 := inner_left_cross_zero _ _
+      rw [hxw, mul_zero, zero_add] at hw_eq
+      dsimp only [a, b, n, w] at hx_n ha_w hb_w hw_eq
+      nlinarith
+
+/-- Gluing two strictly convex spherical polygons `v₁` and `v₂` along a shared oppositely oriented
+edge `(a, b)` whose two merged corners remain strictly convex (`< π`) yields a strictly convex
+spherical polygon `gluePolyVertices hv₁.1 hv₂.1 v₁ v₂`. -/
+lemma glue_strictlyConvexSphPoly {L₁ L₂ : ℕ}
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hv₁ : StrictlyConvexSphPoly v₁) (hv₂ : StrictlyConvexSphPoly v₂)
+    (hshared0 : v₁ ⟨0, by have := hv₁.1; omega⟩ = v₂ ⟨1, by have := hv₂.1; omega⟩)
+    (hshared1 : v₁ ⟨1, by have := hv₁.1; omega⟩ = v₂ ⟨0, by have := hv₂.1; omega⟩)
+    (hcorner_a : 0 < inner ℝ (v₂ ⟨2, by have := hv₂.1; omega⟩).1
+      (sphericalCross (v₁ ⟨L₁ - 1, by have := hv₁.1; omega⟩).1
+        (v₁ ⟨0, by have := hv₁.1; omega⟩).1))
+    (hcorner_b : 0 < inner ℝ (v₁ ⟨2, by have := hv₁.1; omega⟩).1
+      (sphericalCross (v₂ ⟨L₂ - 1, by have := hv₂.1; omega⟩).1
+        (v₂ ⟨0, by have := hv₂.1; omega⟩).1)) :
+    StrictlyConvexSphPoly (gluePolyVertices hv₁.1 hv₂.1 v₁ v₂) := by
+  have hL1 : 3 ≤ L₁ := hv₁.1
+  have hL2 : 3 ≤ L₂ := hv₂.1
+  refine ⟨by omega, ?_⟩
+  intro k m hm1 hm2
+  by_cases hk : k.1 < L₁ - 1
+  · obtain ⟨hk_eq, hk_next⟩ := gluePolyVertices_edge_left hL1 hL2 hshared0 hk
+    rw [hk_eq, hk_next]
+    set i : Fin L₁ := ⟨k.1 + 1, by omega⟩
+    by_cases hm : m.1 < L₁ - 1
+    · rw [gluePolyVertices, dite_eq_left hm]
+      set i' : Fin L₁ := ⟨m.1 + 1, by omega⟩
+      have hne1 : i' ≠ i := by
+        intro heq
+        apply hm1
+        ext
+        have := congrArg Fin.val heq
+        dsimp [i, i'] at this
+        omega
+      have hne2 : i' ≠ cycNext i := by
+        intro heq
+        have hval := congrArg Fin.val heq
+        by_cases hk2 : k.1 + 1 < L₁ - 1
+        · have hni : (cycNext i).1 = k.1 + 2 := by
+            simp [i, cycNext, Nat.mod_eq_of_lt (by omega : k.1 + 2 < L₁)]
+          have hnk : (cycNext k).1 = k.1 + 1 := by
+            simp [cycNext, Nat.mod_eq_of_lt (by omega : k.1 + 1 < L₁ + L₂ - 2)]
+          apply hm2
+          ext
+          dsimp [i'] at hval
+          omega
+        · have hni : (cycNext i).1 = 0 := by
+            simp [i, cycNext, show k.1 + 1 + 1 = L₁ by omega]
+          dsimp [i'] at hval
+          omega
+      exact hv₁.2 i i' hne1 hne2
+    · rw [gluePolyVertices, dite_eq_right hm]
+      by_cases hm0 : m.1 = L₁ - 1
+      · have hmeq : (⟨m.1 - (L₁ - 1) + 1, by omega⟩ : Fin L₂) = ⟨1, by omega⟩ := by
+          ext; dsimp; omega
+        rw [hmeq, ← hshared0]
+        have hne1 : (⟨0, by omega⟩ : Fin L₁) ≠ i := by
+          intro heq; have := congrArg Fin.val heq; dsimp [i] at this; omega
+        have hne2 : (⟨0, by omega⟩ : Fin L₁) ≠ cycNext i := by
+          intro heq
+          have hval := congrArg Fin.val heq
+          by_cases hk2 : k.1 + 1 < L₁ - 1
+          · have hni : (cycNext i).1 = k.1 + 2 := by
+              simp [i, cycNext, Nat.mod_eq_of_lt (by omega : k.1 + 2 < L₁)]
+            dsimp at hval; omega
+          · have hnk : (cycNext k).1 = k.1 + 1 := by
+              simp [cycNext, Nat.mod_eq_of_lt (by omega : k.1 + 1 < L₁ + L₂ - 2)]
+            apply hm2; ext; omega
+        exact hv₁.2 i ⟨0, by omega⟩ hne1 hne2
+      · exact glue_edge_v1_pos_v2 hv₁ hv₂ hshared0 hshared1 hcorner_a hcorner_b
+          (by dsimp [i]; omega) (by dsimp; omega)
+  · obtain ⟨hk_eq, hk_next⟩ := gluePolyVertices_edge_right hL1 hL2 hshared1 hk
+    rw [hk_eq, hk_next]
+    set j : Fin L₂ := ⟨k.1 - (L₁ - 1) + 1, by omega⟩
+    by_cases hm : m.1 < L₁ - 1
+    · rw [gluePolyVertices, dite_eq_left hm]
+      by_cases hm0 : m.1 = 0
+      · have hmeq : (⟨m.1 + 1, by omega⟩ : Fin L₁) = ⟨1, by omega⟩ := by
+          ext; dsimp; omega
+        rw [hmeq, hshared1]
+        have hne1 : (⟨0, by omega⟩ : Fin L₂) ≠ j := by
+          intro heq; have := congrArg Fin.val heq; dsimp [j] at this; omega
+        have hne2 : (⟨0, by omega⟩ : Fin L₂) ≠ cycNext j := by
+          intro heq
+          have hval := congrArg Fin.val heq
+          by_cases hklast : k.1 + 1 < L₁ + L₂ - 2
+          · have hnj : (cycNext j).1 = k.1 - (L₁ - 1) + 2 := by
+              simp [j, cycNext, Nat.mod_eq_of_lt (by omega : k.1 - (L₁ - 1) + 2 < L₂)]
+            dsimp at hval; omega
+          · have hnk : (cycNext k).1 = 0 := by
+              simp [cycNext, show k.1 + 1 = L₁ + L₂ - 2 by omega]
+            apply hm2; ext; omega
+        exact hv₂.2 j ⟨0, by omega⟩ hne1 hne2
+      · exact glue_edge_v1_pos_v2 hv₂ hv₁ hshared1.symm hshared0.symm hcorner_b hcorner_a
+          (by dsimp [j]; omega) (by dsimp; omega)
+    · rw [gluePolyVertices, dite_eq_right hm]
+      set j' : Fin L₂ := ⟨m.1 - (L₁ - 1) + 1, by omega⟩
+      have hne1 : j' ≠ j := by
+        intro heq
+        apply hm1
+        ext
+        have := congrArg Fin.val heq
+        dsimp [j, j'] at this
+        omega
+      have hne2 : j' ≠ cycNext j := by
+        intro heq
+        have hval := congrArg Fin.val heq
+        by_cases hklast : k.1 + 1 < L₁ + L₂ - 2
+        · have hnj : (cycNext j).1 = k.1 - (L₁ - 1) + 2 := by
+            simp [j, cycNext, Nat.mod_eq_of_lt (by omega : k.1 - (L₁ - 1) + 2 < L₂)]
+          have hnk : (cycNext k).1 = k.1 + 1 := by
+            simp [cycNext, Nat.mod_eq_of_lt hklast]
+          apply hm2
+          ext
+          dsimp [j'] at hval
+          omega
+        · have hnj : (cycNext j).1 = 0 := by
+            simp [j, cycNext, show k.1 - (L₁ - 1) + 1 + 1 = L₂ by omega]
+          dsimp [j'] at hval
+          omega
+      exact hv₂.2 j j' hne1 hne2
+
 end
 
 end TammesContactGraphs.GlobalOpt
