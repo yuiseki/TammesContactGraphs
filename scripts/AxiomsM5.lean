@@ -6,6 +6,7 @@ import TammesContactGraphs.GlobalOpt.ConvexHullTriangulation
 import TammesContactGraphs.GlobalOpt.SphericalFaces
 import TammesContactGraphs.GlobalOpt.ActiveMapConnectivity
 import TammesContactGraphs.GlobalOpt.SphericalPerimeter
+import TammesContactGraphs.GlobalOpt.RattlerFaces
 
 /-!
 # M5 Axiom Audit (Completed Modules)
@@ -501,3 +502,25 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap_face_size_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_activeMap_face_size_bounds
+
+/-! ## RattlerFaces.lean (M5 Unit B-5b / B-5c) -/
+
+/-- info: 'TammesContactGraphs.GlobalOpt.closedSphericalPolygon_diff_open_onGeodesicArc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms closedSphericalPolygon_diff_open_onGeodesicArc
+
+/-- info: 'TammesContactGraphs.GlobalOpt.rattler_not_on_activeMap_edge' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rattler_not_on_activeMap_edge
+
+/-- info: 'TammesContactGraphs.GlobalOpt.rattler_mem_unique_open_face' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rattler_mem_unique_open_face
+
+/-- info: 'TammesContactGraphs.GlobalOpt.rattler_not_mem_small_face' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rattler_not_mem_small_face
+
+/-- info: 'TammesContactGraphs.GlobalOpt.rattler_mem_unique_six_or_seven_face' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rattler_mem_unique_six_or_seven_face
