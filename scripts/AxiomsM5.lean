@@ -481,3 +481,23 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.pairwise_disjoint_hemisphereDisagreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms pairwise_disjoint_hemisphereDisagreement
+
+/-- info: 'TammesContactGraphs.GlobalOpt.openHemisphereIntersection_pos_measure' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms openHemisphereIntersection_pos_measure
+
+/-- info: 'TammesContactGraphs.GlobalOpt.face_perimeter_lt_two_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms face_perimeter_lt_two_pi
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeMap_face_edge_geoDist_eq_tammes17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeMap_face_edge_geoDist_eq_tammes17
+
+/-- info: 'TammesContactGraphs.GlobalOpt.activeMap_face_size_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms activeMap_face_size_bounds
+
+/-- info: 'TammesContactGraphs.GlobalOpt.exists_activeMap_face_size_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_activeMap_face_size_bounds

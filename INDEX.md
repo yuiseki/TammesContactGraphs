@@ -3,7 +3,7 @@
 **Repository**: `yuiseki/TammesContactGraphs` (`main` branch)  
 **Target Milestone**: `tammes-17-M5` (`Status: READY`, canonical SHA-256 `3c0dc8ad26931fcc6c928c927a5b6110469eae17dc5d06553e84c57dd6d78416`)  
 **Governance Repo**: `yuiseki/LeanYuisekinLeftToSolve` (branch `agy/tammes-17-plan-and-m1-pilot`, PR #9 — **DO NOT MERGE**)  
-**Latest M5 Checkpoint**: Unit A (`ConvexHullTriangulation.lean`), Unit B-1/B-2 (`SphericalFaces.lean`: `exists_activeMap`), and **Unit B-3 (`TammesContactGraphs/GlobalOpt/ActiveMapConnectivity.lean`, Checkpoints B-3a–B-3e: `activeMap_two_connected`, `activeMap_three_connected`, `exists_activeMap_three_connected`)** are complete, built with `0` warnings, added to CI `BUILD_TARGETS`, and axiom-audited (`[propext, Classical.choice, Quot.sound]`, `23` M3/M4 + `109` M5 = `132` checks). Next step: Unit B-4 (face size bounds `3 ≤ L ≤ 7`).
+**Latest M5 Checkpoint**: Unit A (`ConvexHullTriangulation.lean`), Unit B-1/B-2 (`SphericalFaces.lean`: `exists_activeMap`), Unit B-3 (`ActiveMapConnectivity.lean`: `activeMap_three_connected`), and **Unit B-4 / B-5a (`TammesContactGraphs/GlobalOpt/SphericalPerimeter.lean`: `face_perimeter_lt_two_pi` via `hemisphereDisagreement` + `surfaceAreaMeasure`, `activeMap_face_size_bounds` `3 ≤ L ≤ 7`, `exists_activeMap_face_size_bounds`)** are complete, built with `0` warnings, added to CI `BUILD_TARGETS`, and axiom-audited (`[propext, Classical.choice, Quot.sound]`, `23` M3/M4 + `116` M5 = `139` checks). Next step: Unit B-5b/c (rattler face assignment).
 
 ---
 
@@ -42,7 +42,7 @@
   taskset -c 0,1 lake env lean scripts/AxiomsM5.lean
 ```
 
-*(Note on external dependency warning during `lake build`: replaying `.lake/packages/lean-geometric-rigidity/.../Goal.lean` emits `declaration uses sorry` warnings from that external package. Neither M3/M4 nor M5 theorems depend on `Goal.lean`; `scripts/Axioms.lean` and `scripts/AxiomsM5.lean` verify via `#guard_msgs` that all 132 headline theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)*
+*(Note on external dependency warning during `lake build`: replaying `.lake/packages/lean-geometric-rigidity/.../Goal.lean` emits `declaration uses sorry` warnings from that external package. Neither M3/M4 nor M5 theorems depend on `Goal.lean`; `scripts/Axioms.lean` and `scripts/AxiomsM5.lean` verify via `#guard_msgs` that all 139 headline theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)*
 
 ---
 
@@ -109,6 +109,9 @@
 | `GlobalOpt/ActiveMapConnectivity.lean` (`851`) | **Unit B-3a (Vertex Simplicity & 2-Connectivity)**: `CombMap.isTwoConnected`, `CombMap.isThreeConnected`, `strictlyConvexSphPoly_injective`, `vertex_simple_faces_of_strictlyConvex`, `activeMap_two_connected` | `23–115` | Audited (all `3` theorems in `scripts/AxiomsM5.lean`) |
 | | **Unit B-3b/c (Spherical Diagonals & Face Intersection Restrictions)**: `unitNormalize`, `strictlyConvexSphPoly_vertex_add_ne_zero`, `sphericalDiagonalMidpoint_mem_closed`, `sphericalDiagonalMidpoint_mem_open`, `closedSphericalPolygon_subset_closure_open`, `face_sameCycle_of_nonadj_shared_vertices`, `face_sameCycle_of_adj_shared_vertices` | `117–455` | Audited (all `5` theorems in `scripts/AxiomsM5.lean`) |
 | | **Unit B-3d/e (Two-Vertex Cut & 3-Connectivity)**: `Avoid2`, `reflTransGen_fin_cycle_omit_one_edge`, `reflTransGen_fin_cycle_omit_one_vertex`, `face_boundary_avoid2`, `neighbors_connected_avoid2`, `activeMap_three_connected`, `exists_activeMap_three_connected` | `457–851` | Audited (all `4` theorems in `scripts/AxiomsM5.lean`) |
+| `GlobalOpt/SphericalPerimeter.lean` (`379`) | **Unit B-4a/b (Hemisphere Containment & Disjoint Disagreement Regions)**: `exists_open_hemisphere_center`, `sphericalCross_crossing_vec_eq`, `pairwise_disjoint_hemisphereDisagreement` | `23–160` | Audited (`2` theorems in `scripts/AxiomsM5.lean`; uses `LeanGeodesy.Spherical.Lune` instead of polar duals) |
+| | **Unit B-4c/d (Spherical Polygon Perimeter `< 2π`)**: `openHemisphereIntersection`, `openHemisphereIntersection_pos_measure`, `face_perimeter_lt_two_pi` | `162–287` | Audited (`2` theorems in `scripts/AxiomsM5.lean`) |
+| | **Unit B-5a (Active Face Size Bounds `3 ≤ L ≤ 7`)**: `activeMap_face_edge_geoDist_eq_tammes17`, `activeMap_face_size_bounds`, `exists_activeMap_face_size_bounds` | `289–379` | Audited (all `3` theorems in `scripts/AxiomsM5.lean`) |
 
 ### 3.2 Read-Only M3 & M4 Modules (Immutable)
 
@@ -140,7 +143,7 @@
 | Path (Lines) | Purpose | Line Highlights |
 |---|---|---|
 | `scripts/Axioms.lean` (`112`) | M3 (`10`) & M4 (`13`) `#guard_msgs` axiom checks | `#print axioms` on lines `22..112` |
-| `scripts/AxiomsM5.lean` (`472`) | M5 (`109`) `#guard_msgs` axiom checks across 7 `GlobalOpt` modules | `#print axioms` on lines `22..472` |
+| `scripts/AxiomsM5.lean` (`503`) | M5 (`116`) `#guard_msgs` axiom checks across 8 `GlobalOpt` modules | `#print axioms` on lines `22..503` |
 | `scripts/verify_m5_certificates.py` (`187`) | Rational generator/checker for M5 deg-11 Delsarte & geometric margins | `build_delsarte17_factored_poly` (`73`), `check_delsarte_certificate` (`98`) |
 | `scripts/screen_tammes17_counterexamples.py` (`212`) | Bounded Riesz + SLSQP counterexample screening (**NOT YET EXECUTED**) | `riesz_lbfgs_polish` (`69`), `slsqp_polish` (`107`), `main` (`142`) |
 | `scripts/run_in_shared_cgroup.sh` (`404`) | Locked cgroup wrapper (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, `10h` watchdog) | `BASELINE_PRIOR_CPU_SECONDS` (`123`) |
@@ -435,3 +438,7 @@ Measured via `/usr/bin/time -l` (macOS ARM64, Lean `4.35.0`, `-j 2`):
   - Cycle 2 `lake build TammesContactGraphs.GlobalOpt.SphericalPerimeter` (exit `0`, `3667/3667`, 0 warnings): wall `41.46 s`, CPU `11.08 s` (`3.17 s` user + `7.91 s` sys), max RSS `3,336,372,224 B` (`3181.8 MiB`), peak memory footprint `197,387,856 B` (`188.2 MiB`).
   - Axiom audit `lake env lean scripts/AxiomsM5.lean` (exit `0`, `111` checks): wall `29.63 s`, CPU `6.64 s` (`1.67 s` user + `4.97 s` sys), max RSS `3,287,744,512 B` (`3135.4 MiB`), peak memory footprint `134,096,248 B` (`127.9 MiB`).
   - Hygiene check `bash scripts/verify_lean_ci.sh hygiene` (exit `0`, `0` violations across `20` Lean files): wall `0.59 s` (script-reported `0.39 s`), CPU `0.30 s` (`0.26 s` user + `0.04 s` sys), max RSS `18,907,136 B` (`18.0 MiB`).
+- **Unit B-4c/d & B-5a (`SphericalPerimeter.lean`: `openHemisphereIntersection_pos_measure`, `face_perimeter_lt_two_pi`, `activeMap_face_edge_geoDist_eq_tammes17`, `activeMap_face_size_bounds`, `exists_activeMap_face_size_bounds`, `LEAN_NUM_THREADS=2`, Unit B-4 Cycle 3)**:
+  - Cycle 3 `lake build TammesContactGraphs.GlobalOpt.SphericalPerimeter` (exit `0`, `3667/3667`, 0 warnings): wall `33.74 s`, CPU `11.17 s` (`3.95 s` user + `7.22 s` sys), max RSS `3,358,162,944 B` (`3202.6 MiB`), peak memory footprint `198,485,680 B` (`189.3 MiB`).
+  - Axiom audit `lake env lean scripts/AxiomsM5.lean` (exit `0`, `116` checks): wall `6.81 s`, CPU `3.86 s` (`1.36 s` user + `2.50 s` sys), max RSS `3,288,186,880 B` (`3135.9 MiB`), peak memory footprint `133,195,104 B` (`127.0 MiB`).
+  - Hygiene check `bash scripts/verify_lean_ci.sh hygiene` (exit `0`, `0` violations across `20` Lean files): wall `0.34 s` (script-reported `0.27 s`), CPU `0.29 s` (`0.26 s` user + `0.03 s` sys), max RSS `17,989,632 B` (`17.2 MiB`).
