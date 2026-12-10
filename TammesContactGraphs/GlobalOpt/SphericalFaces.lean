@@ -169,6 +169,163 @@ lemma glue_shared_edge_first_support_pos {L₁ L₂ : ℕ}
     rwa [hnext1_1] at h
   exact glue_endpoint_support_pos_left hdet hy_ac hy_ba ha_w hb_w hc_w
 
+/-! ## Checkpoint B-1b: Positive Crossing Cone -/
+
+/-- For any non-collinear `a, b` (`n = a × b ≠ 0`) and any `x, y`, the crossing vector
+`z = (-⟪n, y⟫) • x + ⟪n, x⟫ • y` is orthogonal to `n` and therefore lies in `span {a, b}`. -/
+lemma glue_crossing_vec_span {a b x y : Danzer17.E3}
+    (hn : sphericalCross a b ≠ 0) :
+    let n := sphericalCross a b
+    let z := (-inner ℝ n y) • x + inner ℝ n x • y
+    ∃ α β : ℝ, z = α • a + β • b := by
+  intro n z
+  have hdet : inner ℝ a (sphericalCross b n) = ‖n‖ ^ 2 := by
+    rw [inner_triple_cyclic, inner_triple_cyclic, real_inner_self_eq_norm_sq]
+  have hzn : inner ℝ z n = 0 := by
+    dsimp only [z]
+    rw [inner_add_left, real_inner_smul_left, real_inner_smul_left,
+      real_inner_comm n x, real_inner_comm n y]
+    ring
+  have hcr := cramer_triple_E3 a b n z
+  rw [hdet, show inner ℝ z (sphericalCross a b) = 0 from hzn, zero_smul, add_zero] at hcr
+  have hn2_ne : ‖n‖ ^ 2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.mpr hn)
+  refine ⟨inner ℝ z (sphericalCross b n) / ‖n‖ ^ 2,
+    inner ℝ z (sphericalCross n a) / ‖n‖ ^ 2, ?_⟩
+  calc
+    z = (‖n‖ ^ 2)⁻¹ • (‖n‖ ^ 2 • z) := (inv_smul_smul₀ hn2_ne z).symm
+    _ = (‖n‖ ^ 2)⁻¹ • (inner ℝ z (sphericalCross b n) • a +
+          inner ℝ z (sphericalCross n a) • b) := by rw [hcr]
+    _ = (inner ℝ z (sphericalCross b n) / ‖n‖ ^ 2) • a +
+        (inner ℝ z (sphericalCross n a) / ‖n‖ ^ 2) • b := by
+        rw [smul_add, smul_smul, smul_smul, div_eq_inv_mul, div_eq_inv_mul]
+
+/-- Positive crossing cone criterion: if `x` and `y` lie strictly on opposite sides of `n = a × b`
+and two supporting normals `w_a` (vanishing on `a`, positive on `b`) and `w_b` (vanishing on `b`,
+positive on `a`) are nonnegative on `x` and strictly positive on `y`, then the crossing vector
+`z = (-⟪n, y⟫) • x + ⟪n, x⟫ • y` is a strictly positive linear combination of `a` and `b`. -/
+lemma glue_crossing_cone_pos {a b x y w_a w_b : Danzer17.E3}
+    (hn : sphericalCross a b ≠ 0)
+    (hx_pos : 0 < inner ℝ (sphericalCross a b) x)
+    (hy_neg : inner ℝ (sphericalCross a b) y < 0)
+    (ha_wa : inner ℝ a w_a = 0) (hb_wa : 0 < inner ℝ b w_a)
+    (hx_wa : 0 ≤ inner ℝ x w_a) (hy_wa : 0 < inner ℝ y w_a)
+    (hb_wb : inner ℝ b w_b = 0) (ha_wb : 0 < inner ℝ a w_b)
+    (hx_wb : 0 ≤ inner ℝ x w_b) (hy_wb : 0 < inner ℝ y w_b) :
+    let n := sphericalCross a b
+    let z := (-inner ℝ n y) • x + inner ℝ n x • y
+    ∃ α β : ℝ, 0 < α ∧ 0 < β ∧ z = α • a + β • b := by
+  intro n z
+  obtain ⟨α, β, hz⟩ := glue_crossing_vec_span (a := a) (b := b) (x := x) (y := y) hn
+  change z = α • a + β • b at hz
+  have hwa : inner ℝ z w_a = β * inner ℝ b w_a := by
+    rw [hz, inner_add_left, real_inner_smul_left, real_inner_smul_left, ha_wa, mul_zero, zero_add]
+  have hwa_pos : 0 < inner ℝ z w_a := by
+    dsimp only [z]
+    rw [inner_add_left, real_inner_smul_left, real_inner_smul_left]
+    nlinarith
+  have hβ_pos : 0 < β := by nlinarith
+  have hwb : inner ℝ z w_b = α * inner ℝ a w_b := by
+    rw [hz, inner_add_left, real_inner_smul_left, real_inner_smul_left, hb_wb, mul_zero, add_zero]
+  have hwb_pos : 0 < inner ℝ z w_b := by
+    dsimp only [z]
+    rw [inner_add_left, real_inner_smul_left, real_inner_smul_left]
+    nlinarith
+  have hα_pos : 0 < α := by nlinarith
+  exact ⟨α, β, hα_pos, hβ_pos, hz⟩
+
+/-- For any two non-shared vertices `v₁ i` (`2 ≤ i`) and `v₂ j` (`2 ≤ j`) of two strictly convex
+spherical polygons sharing the oppositely oriented edge `(a, b)` with strictly convex merged
+corners at `a` and `b`, the crossing vector `z = (-⟪a × b, v₂ j⟫) • v₁ i + ⟪a × b, v₁ i⟫ • v₂ j`
+is a strictly positive linear combination of `a` and `b`. -/
+lemma glue_shared_edge_crossing_cone_pos {L₁ L₂ : ℕ}
+    {v₁ : Fin L₁ → UnitSphere} {v₂ : Fin L₂ → UnitSphere}
+    (hv₁ : StrictlyConvexSphPoly v₁) (hv₂ : StrictlyConvexSphPoly v₂)
+    (hshared0 : v₁ ⟨0, by have := hv₁.1; omega⟩ = v₂ ⟨1, by have := hv₂.1; omega⟩)
+    (hshared1 : v₁ ⟨1, by have := hv₁.1; omega⟩ = v₂ ⟨0, by have := hv₂.1; omega⟩)
+    (hcorner_a : 0 < inner ℝ (v₂ ⟨2, by have := hv₂.1; omega⟩).1
+      (sphericalCross (v₁ ⟨L₁ - 1, by have := hv₁.1; omega⟩).1
+        (v₁ ⟨0, by have := hv₁.1; omega⟩).1))
+    (hcorner_b : 0 < inner ℝ (v₁ ⟨2, by have := hv₁.1; omega⟩).1
+      (sphericalCross (v₂ ⟨L₂ - 1, by have := hv₂.1; omega⟩).1
+        (v₂ ⟨0, by have := hv₂.1; omega⟩).1))
+    {i : Fin L₁} (hi : 2 ≤ i.1) {j : Fin L₂} (hj : 2 ≤ j.1) :
+    let a := (v₁ ⟨0, by have := hv₁.1; omega⟩).1
+    let b := (v₁ ⟨1, by have := hv₁.1; omega⟩).1
+    let n := sphericalCross a b
+    let z := (-inner ℝ n (v₂ j).1) • (v₁ i).1 + inner ℝ n (v₁ i).1 • (v₂ j).1
+    ∃ α β : ℝ, 0 < α ∧ 0 < β ∧ z = α • a + β • b := by
+  have hL1 : 3 ≤ L₁ := hv₁.1
+  have hL2 : 3 ≤ L₂ := hv₂.1
+  have hnext1_0 : cycNext (⟨0, by omega⟩ : Fin L₁) = ⟨1, by omega⟩ := by
+    ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 1 < L₁)]
+  have hnext1_1 : cycNext (⟨1, by omega⟩ : Fin L₁) = ⟨2, by omega⟩ := by
+    ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 2 < L₁)]
+  have hnext1_last : cycNext (⟨L₁ - 1, by omega⟩ : Fin L₁) = ⟨0, by omega⟩ := by
+    ext; simp [cycNext, show L₁ - 1 + 1 = L₁ by omega]
+  have hnext2_0 : cycNext (⟨0, by omega⟩ : Fin L₂) = ⟨1, by omega⟩ := by
+    ext; simp [cycNext, Nat.mod_eq_of_lt (by omega : 1 < L₂)]
+  let a := (v₁ ⟨0, by omega⟩).1
+  let b := (v₁ ⟨1, by omega⟩).1
+  let w_a := sphericalCross (v₁ ⟨L₁ - 1, by omega⟩).1 a
+  let w_b := sphericalCross b (v₁ ⟨2, by omega⟩).1
+  have hx_pos : 0 < inner ℝ (sphericalCross a b) (v₁ i).1 := by
+    rw [real_inner_comm]
+    have h := hv₁.2 ⟨0, by omega⟩ i
+      (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+      (by rw [hnext1_0]; intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+    rwa [hnext1_0] at h
+  have hn : sphericalCross a b ≠ 0 := by
+    intro h0
+    rw [h0, inner_zero_left] at hx_pos
+    exact lt_irrefl 0 hx_pos
+  have hy_neg : inner ℝ (sphericalCross a b) (v₂ j).1 < 0 := by
+    rw [real_inner_comm]
+    have h2 := hv₂.2 ⟨0, by omega⟩ j
+      (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+      (by rw [hnext2_0]; intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+    rw [hnext2_0] at h2
+    have hab : sphericalCross a b = -sphericalCross (v₂ ⟨0, by omega⟩).1 (v₂ ⟨1, by omega⟩).1 := by
+      dsimp only [a, b]
+      rw [hshared0, hshared1, sphericalCross_anticomm_E3]
+    rw [hab, inner_neg_right]
+    linarith
+  have ha_wa : inner ℝ a w_a = 0 := inner_right_cross_zero _ _
+  have hb_wa : 0 < inner ℝ b w_a := by
+    have h := hv₁.2 ⟨L₁ - 1, by omega⟩ ⟨1, by omega⟩
+      (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+      (by rw [hnext1_last]; intro heq; simp [Fin.ext_iff] at heq)
+    rwa [hnext1_last] at h
+  have hx_wa : 0 ≤ inner ℝ (v₁ i).1 w_a := by
+    by_cases hil : i.1 = L₁ - 1
+    · have hieq : i = ⟨L₁ - 1, by omega⟩ := Fin.ext hil
+      rw [hieq]
+      exact (inner_left_cross_zero _ _).ge
+    · have h := hv₁.2 ⟨L₁ - 1, by omega⟩ i
+        (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+        (by rw [hnext1_last]; intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+      rw [hnext1_last] at h
+      exact h.le
+  have hy_wa : 0 < inner ℝ (v₂ j).1 w_a :=
+    glue_shared_edge_last_support_pos hv₁ hv₂ hshared0 hshared1 hcorner_a hj
+  have hb_wb : inner ℝ b w_b = 0 := inner_left_cross_zero _ _
+  have ha_wb : 0 < inner ℝ a w_b := by
+    have h := hv₁.2 ⟨1, by omega⟩ ⟨0, by omega⟩ (by intro heq; simp [Fin.ext_iff] at heq)
+      (by rw [hnext1_1]; intro heq; simp [Fin.ext_iff] at heq)
+    rwa [hnext1_1] at h
+  have hx_wb : 0 ≤ inner ℝ (v₁ i).1 w_b := by
+    by_cases hi2 : i.1 = 2
+    · have hieq : i = ⟨2, by omega⟩ := Fin.ext hi2
+      rw [hieq]
+      exact (inner_right_cross_zero _ _).ge
+    · have h := hv₁.2 ⟨1, by omega⟩ i
+        (by intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+        (by rw [hnext1_1]; intro heq; have := congrArg Fin.val heq; dsimp at this; omega)
+      rw [hnext1_1] at h
+      exact h.le
+  have hy_wb : 0 < inner ℝ (v₂ j).1 w_b :=
+    glue_shared_edge_first_support_pos hv₁ hv₂ hshared0 hshared1 hcorner_b hj
+  exact glue_crossing_cone_pos hn hx_pos hy_neg ha_wa hb_wa hx_wa hy_wa hb_wb ha_wb hx_wb hy_wb
+
 end
 
 end TammesContactGraphs.GlobalOpt
