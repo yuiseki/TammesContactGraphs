@@ -3,7 +3,7 @@
 **Repository**: `yuiseki/TammesContactGraphs` (`main` branch)  
 **Target Milestone**: `tammes-17-M5` (`Status: READY`, canonical SHA-256 `3c0dc8ad26931fcc6c928c927a5b6110469eae17dc5d06553e84c57dd6d78416`)  
 **Governance Repo**: `yuiseki/LeanYuisekinLeftToSolve` (branch `agy/tammes-17-plan-and-m1-pilot`, PR #9 — **DO NOT MERGE**)  
-**Handoff Trigger**: Weekly AI model quota preservation — M5 proof work paused cleanly right after completing, verifying, and axiom-auditing `TammesContactGraphs/GlobalOpt/ConvexHullTriangulation.lean` Sections 1–4b-1.
+**Latest M5 Checkpoint**: `TammesContactGraphs/GlobalOpt/ConvexHullTriangulation.lean` Sections 1–4b-1 and Section 4b-2 step 1 (`hullTriMap_rot_transitive`, `hullTriMap_vertex_angle_sum_eq_two_pi`, plus the 7 supporting orbit/arc/frame lemmas) are proved, built, and axiom-audited (`[propext, Classical.choice, Quot.sound]`). Next step: Unit A items 2–4 (`hullTriMap`, `hullTriMap_faceCount_eq`, `hullTriMap_isConnected`, `hullTriMap_euler_eq_two`).
 
 ---
 
@@ -42,7 +42,7 @@
   taskset -c 0,1 lake env lean scripts/AxiomsM5.lean
 ```
 
-*(Note on external dependency warning during `lake build`: replaying `.lake/packages/lean-geometric-rigidity/.../Goal.lean` emits `declaration uses sorry` warnings from that external package. Neither M3/M4 nor M5 theorems depend on `Goal.lean`; `scripts/Axioms.lean` and `scripts/AxiomsM5.lean` verify via `#guard_msgs` that all 77 headline theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)*
+*(Note on external dependency warning during `lake build`: replaying `.lake/packages/lean-geometric-rigidity/.../Goal.lean` emits `declaration uses sorry` warnings from that external package. Neither M3/M4 nor M5 theorems depend on `Goal.lean`; `scripts/Axioms.lean` and `scripts/AxiomsM5.lean` verify via `#guard_msgs` that all 86 headline theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)*
 
 ---
 
@@ -53,8 +53,8 @@
 | **Task 1a**: Audit existing verified `LeanGeodesy` bounds (`BVCert8` etc.) without requiring `d=13` SDP checker | `∀` | **PROVED & AUDITED** | `.lake/packages/lean-geodesy/LeanGeodesy/Spherical/Tammes18BV8.lean`; `Attainment.lean` (`delsarte11_no_code_17`, `cap_area_upper_bound_17`) | Audit showed `Tammes18BV8.lean` certifies `N = 18` (`< 50.655°`), not `N = 17`; `Attainment.lean` instead proves a 100% kernel-verified exact rational Delsarte deg-11 bound `T(17) < arccos(3/5) < π/3` (`0` `native_decide`). |
 | **SC1**: Universal (`∀`) baseline (`T(17) ≤ d_hi`, `deg(v) ≤ 5` for `t ≥ t_D`, no `m ≤ 7` in `∀`) | `∀` | **PROVED & AUDITED** | `Attainment.lean:284-354`, `ContactGeom.lean:735-770`, `scripts/AxiomsM5.lean:38-69` | Individual component theorems are proved and axiom-audited; optionally bundle into a single summary theorem `tammes17_m5_universal_baseline` in `Completeness.lean`. |
 | **SC2**: Global optimum attainment & unshiftable minimal-edge normalization | `∃ X_opt` | **PROVED & AUDITED** | `Attainment.lean:50-154`, `Normalization.lean:59-1464`, `scripts/AxiomsM5.lean:20-34,114-154` | Complete (`exists_minEdge_optimal17`, `minEdge_optimal17_unshiftable`, `deg ∈ [3,5]`, active graph connected with `9 ≤ n ≤ 17`, `k ≤ 8` rattlers). |
-| **Subcomponents for SC3**: Abstract combinatorial map, Euler inequality, edge deletion, 2-connectivity; contact noncrossing & `≤5`-gon no-rattler; convex hull triangulation facets, darts, twin/rot | Helper / `∃ X_opt` | **PROVED & AUDITED** | `CombinatorialMap.lean` (`2055` lines), `ContactGeom.lean` (`1408` lines), `ConvexHullTriangulation.lean` Sec 1–4b-1 (`2492` lines) | Already builds with `0` errors / `0` warnings and passes `#print axioms`. |
-| **SC3**: Integrated completeness theorem (`2/3`-conn, `n - E + F = 2`, convex faces w/ perimeter `< 2π`, `3 ≤ m ≤ 7`, Fallbacks 1–3 on ONE `X_opt`) | Joint `∃ X_opt` | **PARTIAL (IN PROGRESS — NOT COMPLETE)** | Foundation in `Attainment`, `ContactGeom`, `Normalization`, `CombinatorialMap`, `ConvexHullTriangulation` (1–4b-1) | **Remaining**: `ConvexHullTriangulation.lean` Sec 4b-2 (`4` lemmas), new `SphericalFaces.lean` (`glue`, `activeMap`, `3`-connected, `face_perimeter_lt_two_pi`, `m ≤ 7`), new `Completeness.lean` (`AdmissibleL17`, Fallbacks 1–3, integrated theorem). |
+| **Subcomponents for SC3**: Abstract combinatorial map, Euler inequality, edge deletion, 2-connectivity; contact noncrossing & `≤5`-gon no-rattler; convex hull triangulation facets, darts, twin/rot, `hullTriMap_rot_transitive`, `hullTriMap_vertex_angle_sum_eq_two_pi` | Helper / `∃ X_opt` | **PROVED & AUDITED** | `CombinatorialMap.lean` (`2055` lines), `ContactGeom.lean` (`1408` lines), `ConvexHullTriangulation.lean` Sec 1–4b-2 step 1 (`3204` lines) | Already builds with `0` errors / `0` warnings and passes `#print axioms`. |
+| **SC3**: Integrated completeness theorem (`2/3`-conn, `n - E + F = 2`, convex faces w/ perimeter `< 2π`, `3 ≤ m ≤ 7`, Fallbacks 1–3 on ONE `X_opt`) | Joint `∃ X_opt` | **PARTIAL (IN PROGRESS — NOT COMPLETE)** | Foundation in `Attainment`, `ContactGeom`, `Normalization`, `CombinatorialMap`, `ConvexHullTriangulation` (Sec 1–4b-2 step 1) | **Remaining**: `ConvexHullTriangulation.lean` Sec 4b-2 items 2–4 (`hullTriMap`, `hullTriMap_faceCount_eq`, `hullTriMap_isConnected`, `hullTriMap_euler_eq_two`), new `SphericalFaces.lean` (`glue`, `activeMap`, `3`-connected, `face_perimeter_lt_two_pi`, `m ≤ 7`), new `Completeness.lean` (`AdmissibleL17`, Fallbacks 1–3, integrated theorem). |
 | **Task 4**: Bounded numerical counterexample screening (`≤ 1` CPU-h) | `Numerical` | **NOT YET EXECUTED** | `scripts/screen_tammes17_counterexamples.py` (commit `b393e77`, AST-checked) | Script written; execution deferred to preserve quota/budget until resumed. |
 
 ---
@@ -86,11 +86,12 @@
 | | `structure CombMap`, `facePerm`, `edgeCount`, `faceCount`, `isConnected`, `vertexDeg`, `eulerChar`, `combMap_euler_le` | `1325–1385` | `[propext, Classical.choice, Quot.sound]` |
 | | `delRot`, `delInv`, `isConnected_of_vertex_connected`, `deleteEdge` | `1440–1856` | `[propext, Classical.choice, Quot.sound]` |
 | | `two_connected_of_vertex_simple_faces` (`\|V\| ≥ 3`, vertex-simple faces ⇒ 2-connected) | `1861–2054` | `[propext, Classical.choice, Quot.sound]` |
-| `GlobalOpt/ConvexHullTriangulation.lean` (`2492`) | **Sec 1**: Cross-product algebra (`sphericalCross_0/1/2`, `inner_E3_eq`, `sphericalCross_bac_cab`, `norm_sq_sphericalCross`, `perp_cross_eq_smul`, `sin_sum_triple_eq`, `coplanar_circle_triple_pos`) | `36–299` | Internal helpers |
+| `GlobalOpt/ConvexHullTriangulation.lean` (`3204`) | **Sec 1**: Cross-product algebra (`sphericalCross_0/1/2`, `inner_E3_eq`, `sphericalCross_bac_cab`, `norm_sq_sphericalCross`, `perp_cross_eq_smul`, `sin_sum_triple_eq`, `coplanar_circle_triple_pos`) | `36–299` | Internal helpers |
 | | **Sec 2**: `IsFacet`, `facetNormal`, `facetHeight`, `facetAngle`, `facetCycle`, `facetCycle_strictlyConvex`, `facetNormal_unique`, `facet_boundary_edge_char` | `301–761` | Audited (`facetCycle_strictlyConvex`, `facetNormal_unique`) |
 | | **Sec 3**: `giftWrap_unique`, `exists_unique_adjacent_facet`, `vertex_mem_some_facet`, `contact_edge_is_facet_boundary` | `763–1285` | Audited (`exists_unique_adjacent_facet`, `vertex_mem_some_facet`, `contact_edge_is_facet_boundary`) |
 | | **Sec 4a**: `mem_openVertexSphericalTriangle_iff`, `mem_vertexSphericalTriangle_iff`, `openVertexSphericalTriangle_eq_cone`, `HullTriangle`, `HullDart`, `card_hullDart`, `triV0/1/2`, `tri_isPositiveSphericalTriangle`, `pairwise_disjoint_openTriangles`, `hullBadSet`, `surfaceAreaMeasure_hullBadSet_zero`, `univ_diff_badSet_subset_iUnion_openTriangles` | `1287–2111` | Audited (`tri_isPositiveSphericalTriangle`, `pairwise_disjoint_openTriangles`, `surfaceAreaMeasure_hullBadSet_zero`, `univ_diff_badSet_subset_iUnion_openTriangles`) |
 | | **Sec 4b-1**: `hullSrc`, `hullDst`, `hullThird`, `nextTriPerm`, `hullDart_tri_positive`, `hullDart_src_ne_dst`, `mem_triOpen_iff_dart`, `hullDart_inj_of_src_dst`, `exists_unique_twin_hullDart`, `hullInvPerm`, `hullRotPerm`, `hullSrc_rot`, `hullDst_rot`, `hullFacePerm_eq_nextTri`, `hullSrc_surj` | `2114–2490` | Audited (`hullDart_inj_of_src_dst`, `exists_unique_twin_hullDart`, `hullInvFun_invol`, `hullSrc_rot`, `hullDst_rot`, `hullFacePerm_eq_nextTri`, `hullSrc_surj`) |
+| | **Sec 4b-2 (step 1)**: `perm_orbit_pos_angle_sum_eq_mul_two_pi`, `sum_disjoint_openCircleArc_le_two_pi`, `perm_single_orbit_and_angle_sum_eq_two_pi`, `positiveSphericalTriangle_interiorAngle_step`, `openCircleArc_nudge_mem_openVertexSphericalTriangle`, `hullDart_openCircleArc_pairwiseDisjoint`, `exists_tangent_polarAngle`, `hullTriMap_rot_transitive`, `hullTriMap_vertex_angle_sum_eq_two_pi` | `2499–3204` | Audited (all `9` theorems in `scripts/AxiomsM5.lean`) |
 
 ### 3.2 Read-Only M3 & M4 Modules (Immutable)
 
@@ -122,7 +123,7 @@
 | Path (Lines) | Purpose | Line Highlights |
 |---|---|---|
 | `scripts/Axioms.lean` (`112`) | M3 (`10`) & M4 (`13`) `#guard_msgs` axiom checks | `#print axioms` on lines `22..112` |
-| `scripts/AxiomsM5.lean` (`242`) | M5 (`54`) `#guard_msgs` axiom checks across 5 `GlobalOpt` modules | `#print axioms` on lines `22..242` |
+| `scripts/AxiomsM5.lean` (`278`) | M5 (`63`) `#guard_msgs` axiom checks across 5 `GlobalOpt` modules | `#print axioms` on lines `22..278` |
 | `scripts/verify_m5_certificates.py` (`187`) | Rational generator/checker for M5 deg-11 Delsarte & geometric margins | `build_delsarte17_factored_poly` (`73`), `check_delsarte_certificate` (`98`) |
 | `scripts/screen_tammes17_counterexamples.py` (`212`) | Bounded Riesz + SLSQP counterexample screening (**NOT YET EXECUTED**) | `riesz_lbfgs_polish` (`69`), `slsqp_polish` (`107`), `main` (`142`) |
 | `scripts/run_in_shared_cgroup.sh` (`404`) | Locked cgroup wrapper (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, `10h` watchdog) | `BASELINE_PRIOR_CPU_SECONDS` (`123`) |
@@ -135,8 +136,8 @@
 Resume in strict order below (total estimated remaining code: 3 units):
 
 ### Unit A — Finish `TammesContactGraphs/GlobalOpt/ConvexHullTriangulation.lean` (Section 4b-2)
-Add at the end of `ConvexHullTriangulation.lean` (immediately after line `2492`):
-1. `hullTriMap_rot_transitive` & `hullTriMap_vertex_angle_sum_eq_two_pi` (prove **together**!):
+Add at the end of `ConvexHullTriangulation.lean` (immediately after line `3204`):
+1. **[PROVED & AUDITED]** `hullTriMap_rot_transitive` (`:3186`) & `hullTriMap_vertex_angle_sum_eq_two_pi` (`:3197`) (proved together via `hullTriMap_rot_orbit_and_angle_sum`):
    - *Blueprint*: Fix `v : Fin n`, set `D_v = {d : HullDart q | hullSrc hq_inj d = v}`, and equip `(q v)` with `exists_rightHanded_tangent_frame (q v)` `(e₁, e₂)`. Assign each `d ∈ D_v` its polar angle `φ d ∈ [0, 2π)` of `sphericalTangent (q v) (q (hullDst d))` and interior angle `α d = sphericalInteriorAngle (q v) (q (hullDst d)) (q (hullThird d)) ∈ (0, π)` (since `IsPositiveSphericalTriangle` holds by `hullDart_tri_positive`). Show open angular wedges `arcSet d ⊆ [0, 2π)` of length `α d` are pairwise disjoint (if `θ ∈ arcSet d₁ ∩ arcSet d₂`, a small uniform spherical nudge of `q v` at angle `θ` lands in `triOpenSet d₁.tri ∩ triOpenSet d₂.tri`, contradicting `pairwise_disjoint_openTriangles`, forcing `d₁.tri = d₂.tri` and hence `d₁ = d₂` by `hullSrc`/`hullDart_inj_of_src_dst`). Thus 1D Lebesgue `volume` gives `∑_{d ∈ D_v} α d ≤ 2π`. Next, for `d' := hullRotPerm hq_inj hball d`, `hullDst d' = hullThird d`, so `(φ d' - φ d)` shifts mod `2π` by `+α d`. Summing over ANY finite `hullRotPerm`-orbit `C ⊆ D_v` via `Finset.sum_bij` cancels the `φ` telescoping terms modulo `2π` (`∃ k ≥ 1, ∑_{d ∈ C} α d = 2π * k`). Comparing `2π ≤ ∑_{d ∈ C} α d ≤ ∑_{d ∈ D_v} α d ≤ 2π` forces `C = D_v` (single orbit ⇒ `rot_transitive`!) AND `∑_{d ∈ D_v} α d = 2π`!
 2. `hullTriMap` (`noncomputable def hullTriMap : CombMap (Fin n) (HullDart q)`) and `hullTriMap_faceCount_eq`:
    - *Blueprint*: Prove `(hullTriMap).facePerm = nextTriPerm q` (`hullFacePerm_eq_nextTri`), then `(nextTriPerm q).SameCycle d₁ d₂ ↔ d₁.tri = d₂.tri`, giving a `Quotient ≃ HullTriangle q` bijection and `faceCount = Fintype.card (HullTriangle q)`.
@@ -291,10 +292,10 @@ theorem tammes17_m5_integrated_completeness :
 
 Locked slice: `app-tammes17research.slice` (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, watchdog cap `35400.0 s` `< 10.0 CPU-h = 36000 s`).
 
-- **Authoritative Stage 0 Cumulative Ledger** (`outputs/raw/stage0_cpu_ledger.json`, through `113` tracked runs as of `2026-12-08T05:15:54Z`):
+- **Authoritative Stage 0 Cumulative Ledger** (`outputs/raw/stage0_cpu_ledger.json`, Linux host; last reported cumulative total prior to `hullTriMap_rot_transitive` / `hullTriMap_vertex_angle_sum_eq_two_pi`: `5092.570875 s`; baseline snapshot below is through `113` tracked runs as of `2026-12-08T05:15:54Z`; note: `hullTriMap_rot_transitive` and `hullTriMap_vertex_angle_sum_eq_two_pi` were built and axiom-audited on macOS without `systemd` cgroup or modifying the Linux CPU ledger):
   - `BASELINE_PRIOR_CPU_SECONDS` (pre-ledger M1 Stage 0 + hardening regression): `907.120000 s` (`0.251978 h`)
   - Tracked ledger delta (`113` runs): `3682.227602 s` (`1.022841 h`)
-  - **Total Cumulative Stage 0 CPU**: **`4589.347602 s` (`1.274818778 CPU-h`)**
+  - **Total Cumulative Stage 0 CPU (handoff snapshot)**: **`4589.347602 s` (`1.274818778 CPU-h`)**
   - **Remaining Stage 0 Budget** (to `35400 s` watchdog / `36000 s` hard cap): **`30810.652 s` (`8.5585 CPU-h` to watchdog; `8.7252 CPU-h` to `10h` cap)**
 - **Live systemd Kernel Accounting** (`systemctl --user show app-tammes17research.slice`):
   - `CPUUsageNSec`: `3812337952000 ns` (`3812.338 s` = `1.0590 CPU-h` within the slice since `stage0_small_run`)
