@@ -3202,3 +3202,97 @@ lemma hullTriMap_vertex_angle_sum_eq_two_pi {n : ℕ} {q : Fin n → UnitSphere}
       sphericalInteriorAngle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d))) =
       2 * Real.pi :=
   (hullTriMap_rot_orbit_and_angle_sum hq_inj hball v).2
+
+/-- The combinatorial map of the canonical fan triangulation of the convex hull of `q`. -/
+noncomputable def hullTriMap {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    CombMap (Fin n) (HullDart q) where
+  src := hullSrc hq_inj
+  rot := hullRotPerm hq_inj hball
+  inv := hullInvPerm hq_inj hball
+  inv_inv := Equiv.ext fun d => hullInvFun_invol hq_inj hball d
+  inv_ne := by
+    intro d h
+    have hsrc : hullSrc hq_inj (hullInvPerm hq_inj hball d) = hullSrc hq_inj d :=
+      congrArg (hullSrc hq_inj) h
+    have hdst : hullSrc hq_inj (hullInvPerm hq_inj hball d) = hullDst hq_inj d :=
+      (hullInvFun_spec hq_inj hball d).1
+    exact hullDart_src_ne_dst hq_inj d (hsrc.symm.trans hdst)
+  src_rot := hullSrc_rot hq_inj hball
+  rot_transitive := hullTriMap_rot_transitive hq_inj hball
+  src_surj := hullSrc_surj hq_inj hball
+  no_self_loop := by
+    intro d h
+    have hdst : hullSrc hq_inj (hullInvPerm hq_inj hball d) = hullDst hq_inj d :=
+      (hullInvFun_spec hq_inj hball d).1
+    exact hullDart_src_ne_dst hq_inj d (h.symm.trans hdst)
+  no_multi_edge := by
+    intro d₁ d₂ h1 h2
+    have hdst1 : hullSrc hq_inj (hullInvPerm hq_inj hball d₁) = hullDst hq_inj d₁ :=
+      (hullInvFun_spec hq_inj hball d₁).1
+    have hdst2 : hullSrc hq_inj (hullInvPerm hq_inj hball d₂) = hullDst hq_inj d₂ :=
+      (hullInvFun_spec hq_inj hball d₂).1
+    exact hullDart_inj_of_src_dst hq_inj h1 (hdst1.symm.trans (h2.trans hdst2))
+
+/-- The face count of `hullTriMap` equals the number of fan triangles `HullTriangle q`. -/
+lemma hullTriMap_faceCount_eq {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    (hullTriMap hq_inj hball).faceCount = Fintype.card (HullTriangle q) := by
+  have hface : (hullTriMap hq_inj hball).facePerm = nextTriPerm q :=
+    Equiv.ext (hullFacePerm_eq_nextTri hq_inj hball)
+  have hpow_tri : ∀ (k : ℕ) (d : HullDart q), ((nextTriPerm q ^ k) d).tri = d.tri := by
+    intro k
+    induction k with
+    | zero => intro d; rfl
+    | succ k ih =>
+        intro d
+        rw [pow_succ', Equiv.Perm.mul_apply]
+        exact ih d
+  have hpow_inv_tri : ∀ (k : ℕ) (d : HullDart q), (((nextTriPerm q)⁻¹ ^ k) d).tri = d.tri := by
+    intro k
+    induction k with
+    | zero => intro d; rfl
+    | succ k ih =>
+        intro d
+        rw [pow_succ', Equiv.Perm.mul_apply]
+        exact ih d
+  have hzpow_tri : ∀ (z : ℤ) (d : HullDart q), ((nextTriPerm q ^ z) d).tri = d.tri := by
+    intro z d
+    rcases z with k | k
+    · simpa using hpow_tri k d
+    · rw [zpow_negSucc, ← inv_pow]
+      exact hpow_inv_tri (k + 1) d
+  have hsame_of_tri : ∀ {d₁ d₂ : HullDart q}, d₁.tri = d₂.tri →
+      (nextTriPerm q).SameCycle d₁ d₂ := by
+    intro d₁ d₂ htri
+    rcases d₁ with ⟨t₁, s₁⟩
+    rcases d₂ with ⟨t₂, s₂⟩
+    dsimp only at htri
+    subst htri
+    fin_cases s₁ <;> fin_cases s₂
+    · exact ⟨0, rfl⟩
+    · exact ⟨1, by rw [zpow_one]; simp [nextTriPerm, nextTriFun]⟩
+    · exact ⟨-1, by rw [zpow_neg_one, Equiv.Perm.inv_def]; simp [nextTriPerm, prevTriFun]⟩
+    · exact ⟨-1, by rw [zpow_neg_one, Equiv.Perm.inv_def]; simp [nextTriPerm, prevTriFun]⟩
+    · exact ⟨0, rfl⟩
+    · exact ⟨1, by rw [zpow_one]; simp [nextTriPerm, nextTriFun]⟩
+    · exact ⟨1, by rw [zpow_one]; simp [nextTriPerm, nextTriFun]⟩
+    · exact ⟨-1, by rw [zpow_neg_one, Equiv.Perm.inv_def]; simp [nextTriPerm, prevTriFun]⟩
+    · exact ⟨0, rfl⟩
+  let e : Quotient (Equiv.Perm.SameCycle.setoid (nextTriPerm q)) ≃ HullTriangle q :=
+    { toFun := Quotient.lift (fun d : HullDart q => d.tri) (fun _ _ h => by
+        rcases h with ⟨z, rfl⟩
+        exact (hzpow_tri z _).symm)
+      invFun := fun t => Quotient.mk _ ⟨t, 0⟩
+      left_inv := fun c => by
+        refine Quotient.inductionOn c fun d => ?_
+        exact Quotient.sound (hsame_of_tri rfl)
+      right_inv := fun _ => rfl }
+  rw [CombMap.faceCount, hface]
+  unfold cycleCount
+  classical
+  convert Fintype.card_congr e

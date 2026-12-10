@@ -276,3 +276,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_vertex_angle_sum_eq_two_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms hullTriMap_vertex_angle_sum_eq_two_pi
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_faceCount_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullTriMap_faceCount_eq
