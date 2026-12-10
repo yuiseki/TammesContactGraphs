@@ -288,3 +288,7 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.iUnion_triClosedSet_eq_univ' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms iUnion_triClosedSet_eq_univ
+
+/-- info: 'TammesContactGraphs.GlobalOpt.triClosedSet_inter_nonempty_implies_facet_inter_nonempty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms triClosedSet_inter_nonempty_implies_facet_inter_nonempty
