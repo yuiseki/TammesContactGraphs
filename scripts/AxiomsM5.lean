@@ -268,3 +268,11 @@ open TammesContactGraphs.GlobalOpt
 /-- info: 'TammesContactGraphs.GlobalOpt.exists_tangent_polarAngle' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_tangent_polarAngle
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_rot_transitive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullTriMap_rot_transitive
+
+/-- info: 'TammesContactGraphs.GlobalOpt.hullTriMap_vertex_angle_sum_eq_two_pi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms hullTriMap_vertex_angle_sum_eq_two_pi

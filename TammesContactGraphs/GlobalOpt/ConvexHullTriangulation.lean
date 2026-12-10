@@ -3105,3 +3105,100 @@ lemma exists_tangent_polarAngle {a b : UnitSphere}
         (inner ℝ b.1 e₂ / ‖sphericalTangent a b‖) ^ 2 = 1 := by
     rw [div_pow, div_pow, ← add_div, hnum, div_self hne]
   exact exists_polarAngle_of_sq_add_sq_eq_one hunit
+
+private lemma hullTriMap_rot_orbit_and_angle_sum {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) (v : Fin n) :
+    let S : Finset (HullDart q) :=
+      Finset.univ.filter (fun d : HullDart q => hullSrc hq_inj d = v)
+    (∀ d₁ ∈ S, ∀ d₂ ∈ S, (hullRotPerm hq_inj hball).SameCycle d₁ d₂) ∧
+    (∑ d ∈ S,
+      sphericalInteriorAngle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d))) =
+      2 * Real.pi := by
+  intro S
+  have hS_src : ∀ d ∈ S, hullSrc hq_inj d = v := fun d hd => (Finset.mem_filter.mp hd).2
+  have hS_ne : S.Nonempty := by
+    obtain ⟨d₀, hd₀⟩ := hullSrc_surj hq_inj hball v
+    exact ⟨d₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hd₀⟩⟩
+  have hS_inv : ∀ d ∈ S, hullRotPerm hq_inj hball d ∈ S := fun d hd =>
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hullSrc_rot hq_inj hball d).trans (hS_src d hd)⟩
+  obtain ⟨e₁, e₂, he1_norm, he2_norm, hv_e1, hv_e2, he1_e2, hcross_e12, -, hproj⟩ :=
+    exists_rightHanded_tangent_frame (q v)
+  have htri : ∀ d ∈ S,
+      IsPositiveSphericalTriangle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d)) := by
+    intro d hd
+    rw [← hS_src d hd]
+    exact hullDart_tri_positive hq_inj d
+  have hφ_ex : ∀ d ∈ S,
+      ∃ θ ∈ Set.Ico (0 : ℝ) (2 * Real.pi),
+        Real.cos θ =
+          inner ℝ (q (hullDst hq_inj d)).1 e₁ / ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖ ∧
+        Real.sin θ =
+          inner ℝ (q (hullDst hq_inj d)).1 e₂ / ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖ :=
+    fun d hd => exists_tangent_polarAngle (htri d hd).2.1 hproj
+  let φ : HullDart q → ℝ := fun d => if hd : d ∈ S then Classical.choose (hφ_ex d hd) else 0
+  have hφ_mem : ∀ d ∈ S, φ d ∈ Set.Ico (0 : ℝ) (2 * Real.pi) := fun d hd => by
+    simp only [φ, hd, ↓reduceDIte]
+    exact (Classical.choose_spec (hφ_ex d hd)).1
+  have hφ_cos : ∀ d ∈ S,
+      Real.cos (φ d) =
+        inner ℝ (q (hullDst hq_inj d)).1 e₁ / ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖ :=
+    fun d hd => by
+      simp only [φ, hd, ↓reduceDIte]
+      exact (Classical.choose_spec (hφ_ex d hd)).2.1
+  have hφ_sin : ∀ d ∈ S,
+      Real.sin (φ d) =
+        inner ℝ (q (hullDst hq_inj d)).1 e₂ / ‖sphericalTangent (q v) (q (hullDst hq_inj d))‖ :=
+    fun d hd => by
+      simp only [φ, hd, ↓reduceDIte]
+      exact (Classical.choose_spec (hφ_ex d hd)).2.2
+  let α : HullDart q → ℝ := fun d =>
+    sphericalInteriorAngle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d))
+  have hstep_all : ∀ d ∈ S,
+      0 < α d ∧ α d < Real.pi ∧
+        ∃ m : ℤ, α d = φ (hullRotPerm hq_inj hball d) - φ d + (m : ℝ) * (2 * Real.pi) := by
+    intro d hd
+    have hd' : hullRotPerm hq_inj hball d ∈ S := hS_inv d hd
+    have hφc_cos :
+        Real.cos (φ (hullRotPerm hq_inj hball d)) =
+          inner ℝ (q (hullThird hq_inj d)).1 e₁ /
+            ‖sphericalTangent (q v) (q (hullThird hq_inj d))‖ := by
+      simpa only [hullDst_rot hq_inj hball d] using hφ_cos (hullRotPerm hq_inj hball d) hd'
+    have hφc_sin :
+        Real.sin (φ (hullRotPerm hq_inj hball d)) =
+          inner ℝ (q (hullThird hq_inj d)).1 e₂ /
+            ‖sphericalTangent (q v) (q (hullThird hq_inj d))‖ := by
+      simpa only [hullDst_rot hq_inj hball d] using hφ_sin (hullRotPerm hq_inj hball d) hd'
+    exact positiveSphericalTriangle_interiorAngle_step (htri d hd) hcross_e12 hproj
+      (hφ_cos d hd) (hφ_sin d hd) hφc_cos hφc_sin
+  have hdisj :
+      (S : Set (HullDart q)).PairwiseDisjoint (fun d => openCircleArc (φ d) (α d)) :=
+    hullDart_openCircleArc_pairwiseDisjoint hq_inj v hS_src
+      he1_norm he2_norm hv_e1 hv_e2 he1_e2 hcross_e12 hproj hφ_mem hφ_cos hφ_sin
+  exact perm_single_orbit_and_angle_sum_eq_two_pi (hullRotPerm hq_inj hball)
+    hS_ne hS_inv φ α hφ_mem
+    (fun d hd => (hstep_all d hd).1)
+    (fun d hd => by linarith [(hstep_all d hd).2.1, Real.pi_pos])
+    (fun d hd => (hstep_all d hd).2.2)
+    hdisj
+
+lemma hullTriMap_rot_transitive {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) :
+    ∀ d₁ d₂ : HullDart q, hullSrc hq_inj d₁ = hullSrc hq_inj d₂ →
+      (hullRotPerm hq_inj hball).SameCycle d₁ d₂ := by
+  intro d₁ d₂ hsrc
+  have hmain := (hullTriMap_rot_orbit_and_angle_sum hq_inj hball (hullSrc hq_inj d₁)).1
+  exact hmain d₁ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
+    d₂ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hsrc.symm⟩)
+
+lemma hullTriMap_vertex_angle_sum_eq_two_pi {n : ℕ} {q : Fin n → UnitSphere}
+    (hq_inj : Function.Injective q)
+    (hball : ∃ ε : ℝ, 0 < ε ∧ ∀ y : Danzer17.E3, ‖y‖ < ε →
+      y ∈ convexHull ℝ (Set.range fun i => (q i).1)) (v : Fin n) :
+    (∑ d ∈ Finset.univ.filter (fun d : HullDart q => hullSrc hq_inj d = v),
+      sphericalInteriorAngle (q v) (q (hullDst hq_inj d)) (q (hullThird hq_inj d))) =
+      2 * Real.pi :=
+  (hullTriMap_rot_orbit_and_angle_sum hq_inj hball v).2
