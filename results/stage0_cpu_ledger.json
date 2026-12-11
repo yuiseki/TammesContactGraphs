@@ -2690,6 +2690,32 @@
       "superseded_by": null,
       "source": "scripts/run_measured.py",
       "notes": "Run expanded 12-test Stage 0 accounting suite (pgroup kill, reserves, CI compat)"
+    },
+    {
+      "run_id": "macos-20261211T050855Z-ci-separation-final-verification-c229ab",
+      "record_kind": "run",
+      "budget_category": "local_stage0",
+      "platform": "macos",
+      "measurement_method": "python_rusage_children",
+      "measurement_status": "measured",
+      "timestamp_utc": "2026-12-11T05:08:55Z",
+      "mission": "infra-accounting",
+      "step": "ci-separation-final-verification",
+      "command": [
+        "bash",
+        "-c",
+        "/opt/homebrew/bin/python3 -m unittest tests/test_stage0_accounting.py && /opt/homebrew/bin/python3 scripts/stage0_ledger.py validate && /opt/homebrew/bin/python3 scripts/check_lean_hygiene.py"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 1.582,
+      "cpu_seconds": 0.826436,
+      "user_seconds": 0.607574,
+      "sys_seconds": 0.218862,
+      "max_rss_bytes": 26787840,
+      "git_ref": "ee916dd",
+      "superseded_by": null,
+      "source": "scripts/run_measured.py",
+      "notes": "Verify separated CI workflows, 12 Stage 0 accounting tests, ledger validation, and Lean hygiene"
     }
   ]
 }

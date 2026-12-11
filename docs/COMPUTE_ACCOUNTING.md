@@ -77,11 +77,35 @@ python3 scripts/stage0_ledger.py report --format markdown
 python3 scripts/stage0_ledger.py preflight --mission M6 --required-cpu-hours 5.0
 ```
 
+- **Interrupt / descendant cleanup**: `scripts/run_measured.py` launches each command in its own POSIX session/process group (`start_new_session=True`) and terminates the entire process group (`os.killpg` with `SIGTERM` → `SIGKILL` escalation) on `KeyboardInterrupt` or `SIGTERM` so child/grandchild workers do not survive as orphans.
+
+## 5. Measured vs. Estimated vs. Human-Approved Reserves (`reconciliations[]`)
+
+`scripts/stage0_ledger.py` strictly separates three accounting quantities and **never** labels a remaining budget that includes estimated baselines or accounting reserves as strictly measured:
+
+1. **Measured only** (`measurement_status == "measured"`): directly measured runs.
+2. **Mixed / Estimated** (`mixed_measured_and_estimated`, `estimated`): e.g., the Linux cumulative snapshot (`5092.570875 s`), which includes the `907.12 s` M1 pre-ledger baseline (`~900 s` estimated + `7.12 s` measured).
+3. **Human-Approved Accounting Reserves** (`reconciliations[]`): optional, human-approved entries covering specific `local_stage0` `unmeasured_gap` IDs without fabricating measurements. `results/stage0_cpu_ledger.json` ships with `"reconciliations": []`; reserve amounts are never decided unilaterally by an agent.
+
+Minimal schema for a human-approved reconciliation entry:
+
+```json
+{
+  "reconciliation_id": "human-approval-YYYY-MM-DD-stage0-transition",
+  "covers_gap_ids": ["linux-unconfirmed-post-20261208T070526Z"],
+  "reserved_cpu_seconds": 1800.0,
+  "approved_by": "<human-name>",
+  "approval_ref": "<PR-or-issue-URL>",
+  "approved_utc": "2026-12-11T00:00:00Z",
+  "notes": "Human-approved conservative accounting reserve."
+}
+```
+
 ### Preflight Exit Codes
 
 | Exit Code | Verdict | Meaning |
 |---:|---|---|
-| `0` | `APPROVED` | Ledger valid, zero unresolved local unmeasured gaps, and exact remaining Stage 0 budget >= required budget. |
+| `0` | `APPROVED` | Ledger valid, zero unresolved local unmeasured gaps, and remaining Stage 0 budget >= required budget (explicitly labeled as `strictly_measured_only` or `measured_plus_estimates_and_reserves`). |
 | `2` | `BLOCKED_INVALID_LEDGER` | Ledger missing, malformed JSON, schema violation, duplicate `run_id`, cycle, or path-hygiene violation. |
-| `3` | `BLOCKED_UNCERTAIN_BUDGET` | Confirmed local spend is below cap, but unresolved `local_stage0` unmeasured/unconfirmed gaps make exact remaining budget uncertain. Human reconciliation or transition approval is required before starting. |
-| `4` | `BLOCKED_INSUFFICIENT_BUDGET` | Remaining confirmed Stage 0 budget is below the mission's required CPU-hours. |
+| `3` | `BLOCKED_UNCERTAIN_BUDGET` | Confirmed local spend is below cap, but unresolved `local_stage0` unmeasured/unconfirmed gaps make remaining budget uncertain. Human reconciliation or an approved accounting reserve is required before starting. |
+| `4` | `BLOCKED_INSUFFICIENT_BUDGET` | Effective remaining Stage 0 budget (after confirmed spend and approved reserves) is below the mission's required CPU-hours. |

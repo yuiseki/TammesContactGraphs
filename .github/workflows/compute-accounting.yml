@@ -1,0 +1,58 @@
+name: Compute Accounting
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compute-accounting:
+    name: Compute Accounting (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Verify Python syntax for accounting scripts
+        run: |
+          python3 --version
+          python3 -m py_compile scripts/stage0_ledger.py scripts/run_measured.py tests/test_stage0_accounting.py
+
+      - name: Run Stage 0 accounting and run_measured.py backward-compatibility tests
+        run: python3 -m unittest -v tests/test_stage0_accounting.py
+
+      - name: Validate repository Stage 0 CPU ledger
+        run: python3 scripts/stage0_ledger.py validate --ledger results/stage0_cpu_ledger.json
+
+      - name: Check M6 preflight CLI behavior and publish accounting summary
+        run: |
+          python3 scripts/stage0_ledger.py report --ledger results/stage0_cpu_ledger.json --format markdown >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          python3 scripts/stage0_ledger.py preflight --ledger results/stage0_cpu_ledger.json --mission M6 --required-cpu-hours 5.0
+          rc=$?
+          set -e
+          echo "preflight_exit_code=${rc}"
+          if [[ "$rc" -eq 2 ]]; then
+            echo "ERROR: Ledger validation failed during preflight (exit 2)." >&2
+            exit 1
+          fi
