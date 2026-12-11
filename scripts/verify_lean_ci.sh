@@ -246,6 +246,32 @@ cmd_axioms() {
       --log-file "$LOG_DIR/m6_statement_match.log" \
       --metrics-file "$METRICS_FILE" \
       -- lake env lean scripts/CheckM6StatementMatch.lean
+
+  env LEAN_NUM_THREADS="$LEAN_THREADS" \
+    python3 scripts/run_measured.py \
+      --step m6-statement-match-neg-control \
+      --log-file "$LOG_DIR/m6_statement_match_neg_control.log" \
+      --metrics-file "$METRICS_FILE" \
+      -- python3 -c '
+import pathlib, subprocess, sys, tempfile
+code = """import TammesContactGraphs.GlobalOpt.M6TrustedStatements
+open TammesContactGraphs.GlobalOpt
+private theorem checkPropMatch {P : Prop} (hP : P) (Q : Prop) (h : P ↔ Q) : Q := h.mp hP
+example : Trusted_tammes17_m6_integrated_completeness :=
+  checkPropMatch (trivial : True) Trusted_tammes17_m6_integrated_completeness Iff.rfl
+"""
+with tempfile.NamedTemporaryFile(mode="w", suffix=".lean", delete=False) as f:
+    f.write(code)
+    tmp = pathlib.Path(f.name)
+try:
+    res = subprocess.run(["lake", "env", "lean", str(tmp)], capture_output=True, text=True)
+    if res.returncode == 0:
+        print("ERROR: M6 negative control unexpectedly succeeded!", file=sys.stderr)
+        sys.exit(1)
+    print(f"M6 statement-match negative control PASSED (rejected weakened statement, exit={res.returncode}).")
+finally:
+    tmp.unlink(missing_ok=True)
+'
 }
 
 cmd_summary() {
