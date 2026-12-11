@@ -32,15 +32,17 @@
 #define MAXF 64
 #define MAXCORNERS 160
 #define MAX_LP_VARS 128
-#define MAX_LP_ROWS 560
+#define MAX_LP_ROWS 1024
 
-/* Track B poly-flag bits (exact match to m2_geometric_refuter_v2.c) */
+/* Track B + M7a Track E poly-flag bits (exact match to m2_geometric_refuter_v2.c) */
 #define PF_P1A_CAP_UB   (1 << 0)
 #define PF_P1B_REG_UB   (1 << 1)
 #define PF_P2A_5GON_LB  (1 << 2)
 #define PF_P2B_5GON_ADJ (1 << 3)
 #define PF_P3_R3_CLOSE  (1 << 4)
 #define PF_P4_CHAIN_ADJ (1 << 5)
+#define PF_P5_4CHAIN_LB (1 << 6)
+#define PF_P6_6GON_CERT (1 << 7)
 
 /* ---------------- 128-bit MPFR Outward-Rounded Interval ---------------- */
 typedef struct {
@@ -220,10 +222,12 @@ static int miv_asin(MIval *out, const MIval *a) {
     return miv_finite(out) ? 1 : 0;
 }
 
-/* Rigorous constants: pi, 2*pi, 3/5, cos(2*pi/7), u_D, and exact rational 5-gon bounds */
+/* Rigorous constants: pi, 2*pi, 3/5, cos(2*pi/7), u_D, and exact rational 5-gon / P5 / 6-gon bounds */
 static MIval G_PI, G_TWO_PI, G_U_MIN_F6, G_U_MIN_F7, G_U_MAX_D;
 static MIval G_5GON_SUM_LB, G_5GON_ADJ_LB, G_5GON_ADJ_UB;
 static mpq_t Q_5GON_SUM_LB, Q_5GON_ADJ_LB, Q_5GON_ADJ_UB;
+static MIval G_P5_CHAIN_LB, G_6GON_SUM_LB, G_6GON_ADJ_LB, G_6GON_ADJ_UB, G_6GON_TRI_LB, G_6GON_TRI_UB, G_6GON_ALT_LB;
+static mpq_t Q_P5_CHAIN_LB, Q_6GON_SUM_LB, Q_6GON_ADJ_LB, Q_6GON_ADJ_UB, Q_6GON_TRI_LB, Q_6GON_TRI_UB, Q_6GON_ALT_LB;
 
 static void init_global_constants(void) {
     miv_init(&G_PI);
@@ -275,6 +279,23 @@ static void init_global_constants(void) {
     miv_init(&G_5GON_ADJ_UB);
     mpfr_set_q(G_5GON_ADJ_UB.lo, Q_5GON_ADJ_UB, MPFR_RNDD);
     mpfr_set_q(G_5GON_ADJ_UB.hi, Q_5GON_ADJ_UB, MPFR_RNDU);
+
+    /* M7a Track E exact rational P5 (4-chain, L>=5) and P6 (closed 6-gon) constants */
+    mpq_init(Q_P5_CHAIN_LB); mpq_set_ui(Q_P5_CHAIN_LB, 587, 100);
+    mpq_init(Q_6GON_SUM_LB); mpq_set_ui(Q_6GON_SUM_LB, 1420, 100);
+    mpq_init(Q_6GON_ADJ_LB); mpq_set_ui(Q_6GON_ADJ_LB, 395, 100);
+    mpq_init(Q_6GON_ADJ_UB); mpq_set_ui(Q_6GON_ADJ_UB, 605, 100);
+    mpq_init(Q_6GON_TRI_LB); mpq_set_ui(Q_6GON_TRI_LB, 680, 100);
+    mpq_init(Q_6GON_TRI_UB); mpq_set_ui(Q_6GON_TRI_UB, 830, 100);
+    mpq_init(Q_6GON_ALT_LB); mpq_set_ui(Q_6GON_ALT_LB, 550, 100);
+
+    miv_init(&G_P5_CHAIN_LB); mpfr_set_q(G_P5_CHAIN_LB.lo, Q_P5_CHAIN_LB, MPFR_RNDD); mpfr_set_q(G_P5_CHAIN_LB.hi, Q_P5_CHAIN_LB, MPFR_RNDU);
+    miv_init(&G_6GON_SUM_LB); mpfr_set_q(G_6GON_SUM_LB.lo, Q_6GON_SUM_LB, MPFR_RNDD); mpfr_set_q(G_6GON_SUM_LB.hi, Q_6GON_SUM_LB, MPFR_RNDU);
+    miv_init(&G_6GON_ADJ_LB); mpfr_set_q(G_6GON_ADJ_LB.lo, Q_6GON_ADJ_LB, MPFR_RNDD); mpfr_set_q(G_6GON_ADJ_LB.hi, Q_6GON_ADJ_LB, MPFR_RNDU);
+    miv_init(&G_6GON_ADJ_UB); mpfr_set_q(G_6GON_ADJ_UB.lo, Q_6GON_ADJ_UB, MPFR_RNDD); mpfr_set_q(G_6GON_ADJ_UB.hi, Q_6GON_ADJ_UB, MPFR_RNDU);
+    miv_init(&G_6GON_TRI_LB); mpfr_set_q(G_6GON_TRI_LB.lo, Q_6GON_TRI_LB, MPFR_RNDD); mpfr_set_q(G_6GON_TRI_LB.hi, Q_6GON_TRI_LB, MPFR_RNDU);
+    miv_init(&G_6GON_TRI_UB); mpfr_set_q(G_6GON_TRI_UB.lo, Q_6GON_TRI_UB, MPFR_RNDD); mpfr_set_q(G_6GON_TRI_UB.hi, Q_6GON_TRI_UB, MPFR_RNDU);
+    miv_init(&G_6GON_ALT_LB); mpfr_set_q(G_6GON_ALT_LB.lo, Q_6GON_ALT_LB, MPFR_RNDD); mpfr_set_q(G_6GON_ALT_LB.hi, Q_6GON_ALT_LB, MPFR_RNDU);
 
     mpq_clear(q);
 }
@@ -822,6 +843,332 @@ static int run_verify_5gon_lemmas(void) {
     return ok ? 0 : 1;
 }
 
+/* ---------------- Independent 128-bit MPFR Proof of P5 (4-Edge Chain, all L >= 5) ----------------
+ * Proves that for EVERY strictly convex 4-edge chain (v0,v1,v2,v3,v4) of a Tammes L-gon (L >= 5)
+ * with edge cosine u in [3/5, 628094415072/10^12], interior angles th1,th2,th3 in [alpha(u), pi],
+ * and non-edge separation v0.v3 <= u, v1.v4 <= u, v0.v4 <= u (equality allowed for L=5):
+ *   th1 + th2 + th3 >= 587/100.
+ */
+typedef struct { MIval u, t1, t2, t3; } FourChainBox;
+
+static int eval_p5_chain_box(const FourChainBox *b) {
+    if (mpfr_cmp(b->t1.lo, b->t3.hi) > 0) return 1; /* reversal symmetry t1 <-> t3 */
+    MIval s12, s123; miv_init(&s12); miv_init(&s123);
+    miv_add(&s12, &b->t1, &b->t2); miv_add(&s123, &s12, &b->t3);
+    int cert_now = (mpfr_cmp(s123.lo, G_P5_CHAIN_LB.hi) >= 0);
+    miv_clear(&s12); miv_clear(&s123);
+    if (cert_now) return 2;
+
+    MIval a_iv, a3, p12, p23;
+    miv_init(&a_iv); miv_init(&a3); miv_init(&p12); miv_init(&p23);
+    miv_alpha(&a_iv, &b->u);
+    mpfr_mul_ui(a3.lo, a_iv.lo, 3, MPFR_RNDD); mpfr_mul_ui(a3.hi, a_iv.hi, 3, MPFR_RNDU);
+    miv_add(&p12, &b->t1, &b->t2); miv_add(&p23, &b->t2, &b->t3);
+    int p4_prune = (mpfr_cmp(b->t1.hi, a_iv.lo) < 0 || mpfr_cmp(b->t2.hi, a_iv.lo) < 0 || mpfr_cmp(b->t3.hi, a_iv.lo) < 0 ||
+                    mpfr_cmp(p12.hi, a3.lo) < 0 || mpfr_cmp(p23.hi, a3.lo) < 0);
+    miv_clear(&a3); miv_clear(&p12); miv_clear(&p23);
+    if (p4_prune) { miv_clear(&a_iv); return 1; }
+
+    MIval one, u2, omu2, su, ct1, st1, ct2, st2, ct3, st3;
+    miv_init(&one); miv_init(&u2); miv_init(&omu2); miv_init(&su);
+    miv_init(&ct1); miv_init(&st1); miv_init(&ct2); miv_init(&st2); miv_init(&ct3); miv_init(&st3);
+    miv_set_pt_d(&one, 1.0);
+    miv_sqr(&u2, &b->u); miv_sub(&omu2, &one, &u2);
+    int res = 0;
+    if (miv_sqrt(&su, &omu2) != 1) goto clean_top;
+    if (miv_cos_0_pi(&ct1, &b->t1) != 1 || miv_sin_0_pi(&st1, &b->t1) != 1 ||
+        miv_cos_0_pi(&ct2, &b->t2) != 1 || miv_sin_0_pi(&st2, &b->t2) != 1 ||
+        miv_cos_0_pi(&ct3, &b->t3) != 1 || miv_sin_0_pi(&st3, &b->t3) != 1) goto clean_top;
+
+    MIval v0[3], v2[3], v3[3], v4[3], t1, t2, t3;
+    for (int k = 0; k < 3; ++k) { miv_init(&v0[k]); miv_init(&v2[k]); miv_init(&v3[k]); miv_init(&v4[k]); }
+    miv_init(&t1); miv_init(&t2); miv_init(&t3);
+
+    miv_set(&v0[0], &b->u); miv_mul(&v0[1], &su, &ct1); miv_mul(&v0[2], &su, &st1);
+    miv_set(&v2[0], &b->u); miv_set(&v2[1], &su); miv_set_pt_d(&v2[2], 0.0);
+    miv_mul(&t1, &omu2, &ct2); miv_add(&v3[0], &u2, &t1);
+    miv_sub(&t1, &one, &ct2); miv_mul(&t2, &b->u, &su); miv_mul(&v3[1], &t2, &t1);
+    miv_mul(&v3[2], &su, &st2);
+
+    MIval d03, p0, p1, p2; miv_init(&d03); miv_init(&p0); miv_init(&p1); miv_init(&p2);
+    miv_mul(&p0, &v0[0], &v3[0]); miv_mul(&p1, &v0[1], &v3[1]); miv_mul(&p2, &v0[2], &v3[2]);
+    miv_add(&t1, &p0, &p1); miv_add(&d03, &t1, &p2);
+    if (mpfr_cmp(d03.lo, b->u.hi) > 0) { res = 1; goto clean_vec; }
+
+    MIval e3[3], n3[3];
+    for (int k = 0; k < 3; ++k) { miv_init(&e3[k]); miv_init(&n3[k]); }
+    for (int k = 0; k < 3; ++k) {
+        miv_mul(&t1, &b->u, &v3[k]); miv_sub(&t2, &v2[k], &t1);
+        if (!miv_div(&e3[k], &t2, &su)) goto clean_e3;
+    }
+    miv_mul(&t1, &v2[1], &v3[2]); miv_mul(&t2, &v2[2], &v3[1]); miv_sub(&t3, &t1, &t2); if (!miv_div(&n3[0], &t3, &su)) goto clean_e3;
+    miv_mul(&t1, &v2[2], &v3[0]); miv_mul(&t2, &v2[0], &v3[2]); miv_sub(&t3, &t1, &t2); if (!miv_div(&n3[1], &t3, &su)) goto clean_e3;
+    miv_mul(&t1, &v2[0], &v3[1]); miv_mul(&t2, &v2[1], &v3[0]); miv_sub(&t3, &t1, &t2); if (!miv_div(&n3[2], &t3, &su)) goto clean_e3;
+    for (int k = 0; k < 3; ++k) {
+        miv_mul(&p0, &b->u, &v3[k]);
+        miv_mul(&p1, &ct3, &e3[k]); miv_mul(&p2, &st3, &n3[k]); miv_add(&t1, &p1, &p2);
+        miv_mul(&t2, &su, &t1); miv_add(&v4[k], &p0, &t2);
+    }
+    if (mpfr_cmp(v4[0].lo, b->u.hi) > 0) { res = 1; goto clean_e3; }
+    MIval d04; miv_init(&d04);
+    miv_mul(&p0, &v0[0], &v4[0]); miv_mul(&p1, &v0[1], &v4[1]); miv_mul(&p2, &v0[2], &v4[2]);
+    miv_add(&t1, &p0, &p1); miv_add(&d04, &t1, &p2);
+    if (mpfr_cmp(d04.lo, b->u.hi) > 0) res = 1;
+    miv_clear(&d04);
+clean_e3:
+    for (int k = 0; k < 3; ++k) { miv_clear(&e3[k]); miv_clear(&n3[k]); }
+clean_vec:
+    miv_clear(&d03); miv_clear(&p0); miv_clear(&p1); miv_clear(&p2);
+    for (int k = 0; k < 3; ++k) { miv_clear(&v0[k]); miv_clear(&v2[k]); miv_clear(&v3[k]); miv_clear(&v4[k]); }
+    miv_clear(&t1); miv_clear(&t2); miv_clear(&t3);
+clean_top:
+    miv_clear(&one); miv_clear(&u2); miv_clear(&omu2); miv_clear(&su);
+    miv_clear(&ct1); miv_clear(&st1); miv_clear(&ct2); miv_clear(&st2); miv_clear(&ct3); miv_clear(&st3);
+    miv_clear(&a_iv);
+    return res;
+}
+
+static int run_verify_p5_chain_lemma(void) {
+    double t0 = now_ms();
+    int cap = 1 << 18;
+    FourChainBox *stk = (FourChainBox *)malloc((size_t)cap * sizeof(FourChainBox));
+    if (!stk) return 2;
+
+    int sp = 0;
+    miv_init(&stk[0].u); miv_init(&stk[0].t1); miv_init(&stk[0].t2); miv_init(&stk[0].t3);
+    mpq_t q; mpq_init(q);
+    mpq_set_ui(q, 3, 5); mpfr_set_q(stk[0].u.lo, q, MPFR_RNDD);
+    mpq_set_ui(q, 628094415072ULL, 1000000000000ULL); mpfr_set_q(stk[0].u.hi, q, MPFR_RNDU);
+    mpq_clear(q);
+    MIval a0; miv_init(&a0); miv_alpha(&a0, &stk[0].u);
+    mpfr_set(stk[0].t1.lo, a0.lo, MPFR_RNDD); mpfr_set(stk[0].t1.hi, G_PI.hi, MPFR_RNDU);
+    mpfr_set(stk[0].t2.lo, a0.lo, MPFR_RNDD); mpfr_set(stk[0].t2.hi, G_PI.hi, MPFR_RNDU);
+    mpfr_set(stk[0].t3.lo, a0.lo, MPFR_RNDD); mpfr_set(stk[0].t3.hi, G_PI.hi, MPFR_RNDU);
+    miv_clear(&a0);
+    sp = 1;
+
+    uint64_t boxes = 0, pruned = 0, certified = 0;
+    int ok = 1;
+    while (sp > 0) {
+        FourChainBox cur = stk[--sp];
+        boxes++;
+        int ev = eval_p5_chain_box(&cur);
+        if (ev == 1) { pruned++; miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t2); miv_clear(&cur.t3); continue; }
+        if (ev == 2) { certified++; miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t2); miv_clear(&cur.t3); continue; }
+        double wu = mpfr_get_d(cur.u.hi, MPFR_RNDU) - mpfr_get_d(cur.u.lo, MPFR_RNDD);
+        double w1 = mpfr_get_d(cur.t1.hi, MPFR_RNDU) - mpfr_get_d(cur.t1.lo, MPFR_RNDD);
+        double w2 = mpfr_get_d(cur.t2.hi, MPFR_RNDU) - mpfr_get_d(cur.t2.lo, MPFR_RNDD);
+        double w3 = mpfr_get_d(cur.t3.hi, MPFR_RNDU) - mpfr_get_d(cur.t3.lo, MPFR_RNDD);
+        if (boxes > 2000000ULL || sp + 2 >= cap) {
+            ok = 0; miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t2); miv_clear(&cur.t3); break;
+        }
+        int dim = 1; double bw = w1;
+        if (w2 > bw) { bw = w2; dim = 2; }
+        if (w3 > bw) { bw = w3; dim = 3; }
+        if (wu * 8.0 > bw) dim = 0;
+        FourChainBox a, b;
+        miv_init(&a.u); miv_init(&a.t1); miv_init(&a.t2); miv_init(&a.t3);
+        miv_init(&b.u); miv_init(&b.t1); miv_init(&b.t2); miv_init(&b.t3);
+        miv_set(&a.u, &cur.u); miv_set(&a.t1, &cur.t1); miv_set(&a.t2, &cur.t2); miv_set(&a.t3, &cur.t3);
+        miv_set(&b.u, &cur.u); miv_set(&b.t1, &cur.t1); miv_set(&b.t2, &cur.t2); miv_set(&b.t3, &cur.t3);
+        MIval *ma = (dim == 0) ? &a.u : (dim == 1) ? &a.t1 : (dim == 2) ? &a.t2 : &a.t3;
+        MIval *mb = (dim == 0) ? &b.u : (dim == 1) ? &b.t1 : (dim == 2) ? &b.t2 : &b.t3;
+        mpfr_t mid; mpfr_init2(mid, PREC);
+        mpfr_add(mid, ma->lo, ma->hi, MPFR_RNDN); mpfr_div_ui(mid, mid, 2, MPFR_RNDN);
+        mpfr_set(ma->hi, mid, MPFR_RNDU); mpfr_set(mb->lo, mid, MPFR_RNDD);
+        mpfr_clear(mid);
+        miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t2); miv_clear(&cur.t3);
+        stk[sp++] = a; stk[sp++] = b;
+    }
+    while (sp > 0) { sp--; miv_clear(&stk[sp].u); miv_clear(&stk[sp].t1); miv_clear(&stk[sp].t2); miv_clear(&stk[sp].t3); }
+    free(stk);
+    double elapsed_ms = now_ms() - t0;
+    printf("{\n");
+    printf("  \"mode\": \"verify_p5_chain_lemma_mpfr_128bit\",\n");
+    printf("  \"parameterization\": \"direct_3d_4edge_chain_u_th1_th2_th3\",\n");
+    printf("  \"u_domain\": [\"3/5\", \"628094415072/1000000000000\"],\n");
+    printf("  \"p5_3angle_sum_lb_claimed\": \"587/100\",\n");
+    printf("  \"proved\": %s,\n", ok ? "true" : "false");
+    printf("  \"boxes_total\": %llu,\n", (unsigned long long)boxes);
+    printf("  \"boxes_pruned\": %llu,\n", (unsigned long long)pruned);
+    printf("  \"boxes_certified\": %llu,\n", (unsigned long long)certified);
+    printf("  \"elapsed_ms\": %.3f\n", elapsed_ms);
+    printf("}\n");
+    return ok ? 0 : 1;
+}
+
+/* ---------------- Independent 128-bit MPFR Proof of 6-gon Lemmas (P6) ----------------
+ * Proves that for EVERY strictly convex equilateral spherical 6-gon with edge cosine
+ * u in [3/5, 628094415072/10^12], all 6 interior angles in [alpha(u), pi], and
+ * Lean-proved P4 adjacent-angle lower bound th_i + th_{i+1} >= 3*alpha(u):
+ *   sum >= 1420/100,  395/100 <= adj <= 605/100,  680/100 <= tri <= 830/100,  alt3 >= 550/100.
+ * Smooth central-triangle triangulation (v0,v2,v4) parameterized by (u, th1, th3, th5)
+ * with S_3 symmetry th1 <= th3 <= th5.
+ */
+typedef struct { MIval u, t1, t3, t5; } SixGonBox;
+
+static int eval_6gon_box(const SixGonBox *b) {
+    if (mpfr_cmp(b->t1.lo, b->t3.hi) > 0 || mpfr_cmp(b->t3.lo, b->t5.hi) > 0) return 1;
+    MIval a_iv; miv_init(&a_iv); miv_alpha(&a_iv, &b->u);
+    if (mpfr_cmp(b->t1.hi, a_iv.lo) < 0) { miv_clear(&a_iv); return 1; }
+
+    int res = 0;
+    MIval one, c1, c3, c5, b1, b3, b5, c1_2, c3_2, c5_2, om1, om3, om5, s1, s3, s5;
+    miv_init(&one); miv_set_pt_d(&one, 1.0);
+    miv_init(&c1); miv_init(&c3); miv_init(&c5); miv_init(&b1); miv_init(&b3); miv_init(&b5);
+    miv_init(&c1_2); miv_init(&c3_2); miv_init(&c5_2); miv_init(&om1); miv_init(&om3); miv_init(&om5);
+    miv_init(&s1); miv_init(&s3); miv_init(&s5);
+    eval_diag_cos_mono(&c1, &b->u, &b->t1); eval_diag_cos_mono(&c3, &b->u, &b->t3); eval_diag_cos_mono(&c5, &b->u, &b->t5);
+    eval_base_angle_mono(&b1, &b->u, &b->t1); eval_base_angle_mono(&b3, &b->u, &b->t3); eval_base_angle_mono(&b5, &b->u, &b->t5);
+    miv_sqr(&c1_2, &c1); miv_sub(&om1, &one, &c1_2);
+    miv_sqr(&c3_2, &c3); miv_sub(&om3, &one, &c3_2);
+    miv_sqr(&c5_2, &c5); miv_sub(&om5, &one, &c5_2);
+    if (miv_sqrt(&s1, &om1) != 1 || miv_sqrt(&s3, &om3) != 1 || miv_sqrt(&s5, &om5) != 1) goto clean1;
+
+    MIval p15, p13, p35, n0, n2, n4, d0, d2, d4, r0, r2, r4, g0, g2, g4;
+    miv_init(&p15); miv_init(&p13); miv_init(&p35);
+    miv_init(&n0); miv_init(&n2); miv_init(&n4); miv_init(&d0); miv_init(&d2); miv_init(&d4);
+    miv_init(&r0); miv_init(&r2); miv_init(&r4); miv_init(&g0); miv_init(&g2); miv_init(&g4);
+    miv_mul(&p15, &c1, &c5); miv_sub(&n0, &c3, &p15); miv_mul(&d0, &s1, &s5);
+    miv_mul(&p13, &c1, &c3); miv_sub(&n2, &c5, &p13); miv_mul(&d2, &s1, &s3);
+    miv_mul(&p35, &c3, &c5); miv_sub(&n4, &c1, &p35); miv_mul(&d4, &s3, &s5);
+    if (!miv_div(&r0, &n0, &d0) || !miv_div(&r2, &n2, &d2) || !miv_div(&r4, &n4, &d4)) goto clean2;
+    int rc0 = miv_acos(&g0, &r0), rc2 = miv_acos(&g2, &r2), rc4 = miv_acos(&g4, &r4);
+    if (rc0 != 1 || rc2 != 1 || rc4 != 1) {
+        if (rc0 == -1 || rc2 == -1 || rc4 == -1) res = 1;
+        goto clean2;
+    }
+
+    MIval ang[6], tmp, feas;
+    for (int k = 0; k < 6; ++k) miv_init(&ang[k]);
+    miv_init(&tmp); miv_init(&feas);
+    miv_add(&tmp, &b1, &g0); miv_add(&ang[0], &tmp, &b5);
+    miv_set(&ang[1], &b->t1);
+    miv_add(&tmp, &b1, &g2); miv_add(&ang[2], &tmp, &b3);
+    miv_set(&ang[3], &b->t3);
+    miv_add(&tmp, &b3, &g4); miv_add(&ang[4], &tmp, &b5);
+    miv_set(&ang[5], &b->t5);
+
+    mpfr_set(feas.lo, a_iv.lo, MPFR_RNDD); mpfr_set(feas.hi, G_PI.hi, MPFR_RNDU);
+    for (int k = 0; k < 6; ++k) {
+        miv_inter(&ang[k], &ang[k], &feas);
+        if (miv_empty(&ang[k])) { res = 1; goto clean3; }
+    }
+    MIval a3, pair; miv_init(&a3); miv_init(&pair);
+    mpfr_mul_ui(a3.lo, a_iv.lo, 3, MPFR_RNDD); mpfr_mul_ui(a3.hi, a_iv.hi, 3, MPFR_RNDU);
+    for (int k = 0; k < 6; ++k) {
+        miv_add(&pair, &ang[k], &ang[(k + 1) % 6]);
+        if (mpfr_cmp(pair.hi, a3.lo) < 0) { res = 1; miv_clear(&a3); miv_clear(&pair); goto clean3; }
+    }
+    miv_clear(&a3);
+
+    MIval sm, tri, alt; miv_init(&sm); miv_init(&tri); miv_init(&alt);
+    miv_set_pt_d(&sm, 0.0);
+    for (int k = 0; k < 6; ++k) miv_add(&sm, &sm, &ang[k]);
+    int ok = (mpfr_cmp(sm.lo, G_6GON_SUM_LB.hi) >= 0);
+    for (int k = 0; k < 6 && ok; ++k) {
+        miv_add(&pair, &ang[k], &ang[(k + 1) % 6]);
+        if (mpfr_cmp(pair.lo, G_6GON_ADJ_LB.hi) < 0 || mpfr_cmp(pair.hi, G_6GON_ADJ_UB.lo) > 0) ok = 0;
+        miv_add(&tri, &pair, &ang[(k + 2) % 6]);
+        if (mpfr_cmp(tri.lo, G_6GON_TRI_LB.hi) < 0 || mpfr_cmp(tri.hi, G_6GON_TRI_UB.lo) > 0) ok = 0;
+    }
+    for (int p = 0; p < 2 && ok; ++p) {
+        miv_add(&pair, &ang[p], &ang[p + 2]);
+        miv_add(&alt, &pair, &ang[p + 4]);
+        if (mpfr_cmp(alt.lo, G_6GON_ALT_LB.hi) < 0) ok = 0;
+    }
+    if (ok) res = 2;
+    miv_clear(&sm); miv_clear(&tri); miv_clear(&alt); miv_clear(&pair);
+clean3:
+    for (int k = 0; k < 6; ++k) miv_clear(&ang[k]);
+    miv_clear(&tmp); miv_clear(&feas);
+clean2:
+    miv_clear(&p15); miv_clear(&p13); miv_clear(&p35);
+    miv_clear(&n0); miv_clear(&n2); miv_clear(&n4); miv_clear(&d0); miv_clear(&d2); miv_clear(&d4);
+    miv_clear(&r0); miv_clear(&r2); miv_clear(&r4); miv_clear(&g0); miv_clear(&g2); miv_clear(&g4);
+clean1:
+    miv_clear(&one);
+    miv_clear(&c1); miv_clear(&c3); miv_clear(&c5); miv_clear(&b1); miv_clear(&b3); miv_clear(&b5);
+    miv_clear(&c1_2); miv_clear(&c3_2); miv_clear(&c5_2); miv_clear(&om1); miv_clear(&om3); miv_clear(&om5);
+    miv_clear(&s1); miv_clear(&s3); miv_clear(&s5);
+    miv_clear(&a_iv);
+    return res;
+}
+
+static int run_verify_6gon_lemmas(void) {
+    double t0 = now_ms();
+    int cap = 1 << 18;
+    SixGonBox *stk = (SixGonBox *)malloc((size_t)cap * sizeof(SixGonBox));
+    if (!stk) return 2;
+
+    int sp = 0;
+    miv_init(&stk[0].u); miv_init(&stk[0].t1); miv_init(&stk[0].t3); miv_init(&stk[0].t5);
+    mpq_t q; mpq_init(q);
+    mpq_set_ui(q, 3, 5); mpfr_set_q(stk[0].u.lo, q, MPFR_RNDD);
+    mpq_set_ui(q, 628094415072ULL, 1000000000000ULL); mpfr_set_q(stk[0].u.hi, q, MPFR_RNDU);
+    mpq_clear(q);
+    MIval a0; miv_init(&a0); miv_alpha(&a0, &stk[0].u);
+    mpfr_set(stk[0].t1.lo, a0.lo, MPFR_RNDD); mpfr_set(stk[0].t1.hi, G_PI.hi, MPFR_RNDU);
+    mpfr_set(stk[0].t3.lo, a0.lo, MPFR_RNDD); mpfr_set(stk[0].t3.hi, G_PI.hi, MPFR_RNDU);
+    mpfr_set(stk[0].t5.lo, a0.lo, MPFR_RNDD); mpfr_set(stk[0].t5.hi, G_PI.hi, MPFR_RNDU);
+    miv_clear(&a0);
+    sp = 1;
+
+    uint64_t boxes = 0, pruned = 0, certified = 0;
+    int ok = 1;
+    while (sp > 0) {
+        SixGonBox cur = stk[--sp];
+        boxes++;
+        int ev = eval_6gon_box(&cur);
+        if (ev == 1) { pruned++; miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t3); miv_clear(&cur.t5); continue; }
+        if (ev == 2) { certified++; miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t3); miv_clear(&cur.t5); continue; }
+        double wu = mpfr_get_d(cur.u.hi, MPFR_RNDU) - mpfr_get_d(cur.u.lo, MPFR_RNDD);
+        double w1 = mpfr_get_d(cur.t1.hi, MPFR_RNDU) - mpfr_get_d(cur.t1.lo, MPFR_RNDD);
+        double w3 = mpfr_get_d(cur.t3.hi, MPFR_RNDU) - mpfr_get_d(cur.t3.lo, MPFR_RNDD);
+        double w5 = mpfr_get_d(cur.t5.hi, MPFR_RNDU) - mpfr_get_d(cur.t5.lo, MPFR_RNDD);
+        if (boxes > 2000000ULL || sp + 2 >= cap) {
+            ok = 0; miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t3); miv_clear(&cur.t5); break;
+        }
+        int dim = 1; double bw = w1;
+        if (w3 > bw) { bw = w3; dim = 2; }
+        if (w5 > bw) { bw = w5; dim = 3; }
+        if (wu * 8.0 > bw) dim = 0;
+        SixGonBox a, b;
+        miv_init(&a.u); miv_init(&a.t1); miv_init(&a.t3); miv_init(&a.t5);
+        miv_init(&b.u); miv_init(&b.t1); miv_init(&b.t3); miv_init(&b.t5);
+        miv_set(&a.u, &cur.u); miv_set(&a.t1, &cur.t1); miv_set(&a.t3, &cur.t3); miv_set(&a.t5, &cur.t5);
+        miv_set(&b.u, &cur.u); miv_set(&b.t1, &cur.t1); miv_set(&b.t3, &cur.t3); miv_set(&b.t5, &cur.t5);
+        MIval *ma = (dim == 0) ? &a.u : (dim == 1) ? &a.t1 : (dim == 2) ? &a.t3 : &a.t5;
+        MIval *mb = (dim == 0) ? &b.u : (dim == 1) ? &b.t1 : (dim == 2) ? &b.t3 : &b.t5;
+        mpfr_t mid; mpfr_init2(mid, PREC);
+        mpfr_add(mid, ma->lo, ma->hi, MPFR_RNDN); mpfr_div_ui(mid, mid, 2, MPFR_RNDN);
+        mpfr_set(ma->hi, mid, MPFR_RNDU); mpfr_set(mb->lo, mid, MPFR_RNDD);
+        mpfr_clear(mid);
+        miv_clear(&cur.u); miv_clear(&cur.t1); miv_clear(&cur.t3); miv_clear(&cur.t5);
+        stk[sp++] = a; stk[sp++] = b;
+    }
+    while (sp > 0) { sp--; miv_clear(&stk[sp].u); miv_clear(&stk[sp].t1); miv_clear(&stk[sp].t3); miv_clear(&stk[sp].t5); }
+    free(stk);
+    double elapsed_ms = now_ms() - t0;
+    printf("{\n");
+    printf("  \"mode\": \"verify_6gon_lemmas_mpfr_128bit\",\n");
+    printf("  \"parameterization\": \"smooth_central_triangle_u_theta1_theta3_theta5\",\n");
+    printf("  \"u_domain\": [\"3/5\", \"628094415072/1000000000000\"],\n");
+    printf("  \"p6_sum_lb_claimed\": \"1420/100\",\n");
+    printf("  \"p6_adj_lb_claimed\": \"395/100\",\n");
+    printf("  \"p6_adj_ub_claimed\": \"605/100\",\n");
+    printf("  \"p6_tri_lb_claimed\": \"680/100\",\n");
+    printf("  \"p6_tri_ub_claimed\": \"830/100\",\n");
+    printf("  \"p6_alt_lb_claimed\": \"550/100\",\n");
+    printf("  \"proved\": %s,\n", ok ? "true" : "false");
+    printf("  \"boxes_total\": %llu,\n", (unsigned long long)boxes);
+    printf("  \"boxes_pruned\": %llu,\n", (unsigned long long)pruned);
+    printf("  \"boxes_certified\": %llu,\n", (unsigned long long)certified);
+    printf("  \"elapsed_ms\": %.3f\n", elapsed_ms);
+    printf("}\n");
+    return ok ? 0 : 1;
+}
+
 /* ---------------- Independent Planar Code Decoder ---------------- */
 typedef struct {
     int n, e, f_total, max_f;
@@ -1126,6 +1473,61 @@ static int verify_s1_exact_mpq(
                     nrows++;
                 }
             }
+
+            /* M7a Track E P5: MPFR-proved 4-edge chain 3-angle lower bound (all L >= 5) */
+            if (poly_flags & PF_P5_4CHAIN_LB) {
+                for (int t = 0; t < L; ++t) {
+                    if (nrows >= MAX_LP_ROWS) break;
+                    int j0 = 1 + g->face_var_idx[fid][t];
+                    int j1 = 1 + g->face_var_idx[fid][(t + 1) % L];
+                    int j2 = 1 + g->face_var_idx[fid][(t + 2) % L];
+                    memset(A[nrows], 0, (size_t)nvars * sizeof(int));
+                    A[nrows][j0] = -1; A[nrows][j1] = -1; A[nrows][j2] = -1;
+                    mpq_neg(b[nrows], Q_P5_CHAIN_LB);
+                    nrows++;
+                }
+            }
+
+            /* M7a Track E P6: MPFR-proved closed 6-gon bounds (exact row order match) */
+            if ((poly_flags & PF_P6_6GON_CERT) && L == 6) {
+                if (nrows < MAX_LP_ROWS) {
+                    memset(A[nrows], 0, (size_t)nvars * sizeof(int));
+                    for (int t = 0; t < 6; ++t) A[nrows][1 + g->face_var_idx[fid][t]] -= 1;
+                    mpq_neg(b[nrows], Q_6GON_SUM_LB);
+                    nrows++;
+                }
+                for (int t = 0; t < 6; ++t) {
+                    if (nrows + 4 > MAX_LP_ROWS) break;
+                    int j0 = 1 + g->face_var_idx[fid][t];
+                    int j1 = 1 + g->face_var_idx[fid][(t + 1) % 6];
+                    int j2 = 1 + g->face_var_idx[fid][(t + 2) % 6];
+                    memset(A[nrows], 0, (size_t)nvars * sizeof(int));
+                    A[nrows][j0] = -1; A[nrows][j1] = -1;
+                    mpq_neg(b[nrows], Q_6GON_ADJ_LB);
+                    nrows++;
+                    memset(A[nrows], 0, (size_t)nvars * sizeof(int));
+                    A[nrows][j0] = 1; A[nrows][j1] = 1;
+                    mpq_set(b[nrows], Q_6GON_ADJ_UB);
+                    nrows++;
+                    memset(A[nrows], 0, (size_t)nvars * sizeof(int));
+                    A[nrows][j0] = -1; A[nrows][j1] = -1; A[nrows][j2] = -1;
+                    mpq_neg(b[nrows], Q_6GON_TRI_LB);
+                    nrows++;
+                    memset(A[nrows], 0, (size_t)nvars * sizeof(int));
+                    A[nrows][j0] = 1; A[nrows][j1] = 1; A[nrows][j2] = 1;
+                    mpq_set(b[nrows], Q_6GON_TRI_UB);
+                    nrows++;
+                }
+                for (int p = 0; p < 2; ++p) {
+                    if (nrows >= MAX_LP_ROWS) break;
+                    memset(A[nrows], 0, (size_t)nvars * sizeof(int));
+                    A[nrows][1 + g->face_var_idx[fid][p]] = -1;
+                    A[nrows][1 + g->face_var_idx[fid][p + 2]] = -1;
+                    A[nrows][1 + g->face_var_idx[fid][p + 4]] = -1;
+                    mpq_neg(b[nrows], Q_6GON_ALT_LB);
+                    nrows++;
+                }
+            }
         }
     }
 
@@ -1312,6 +1714,9 @@ static int propagate_mangles(const Graph *g, const MIval *u_iv, int poly_flags, 
             if ((poly_flags & PF_P2A_5GON_LB) && L == 5 && mpfr_cmp(G_5GON_SUM_LB.lo, sum_target.lo) > 0) {
                 mpfr_set(sum_target.lo, G_5GON_SUM_LB.lo, MPFR_RNDD);
             }
+            if ((poly_flags & PF_P6_6GON_CERT) && L == 6 && mpfr_cmp(G_6GON_SUM_LB.lo, sum_target.lo) > 0) {
+                mpfr_set(sum_target.lo, G_6GON_SUM_LB.lo, MPFR_RNDD);
+            }
             mpfr_mul_ui(sum_target.hi, G_PI.hi, (unsigned long)L, MPFR_RNDU);
             if ((poly_flags & PF_P1A_CAP_UB) && (L == 5 || L == 6) && mpfr_cmp(cap_ub[L], sum_target.hi) < 0) {
                 mpfr_set(sum_target.hi, cap_ub[L], MPFR_RNDU);
@@ -1424,6 +1829,108 @@ static int propagate_mangles(const Graph *g, const MIval *u_iv, int poly_flags, 
                 mpfr_clear(half_hi); mpfr_clear(c_lo); mpfr_clear(s_hi);
                 mpfr_clear(cot_lo); mpfr_clear(ratio_lo); mpfr_clear(at_lo);
                 mpfr_clear(req_lo); mpfr_clear(dl);
+            }
+
+            /* M7a Track E P5: 4-edge chain 3-angle lower bound propagation (all L >= 5) */
+            if (poly_flags & PF_P5_4CHAIN_LB) {
+                MIval p5_t; miv_init(&p5_t);
+                mpfr_set(p5_t.lo, G_P5_CHAIN_LB.lo, MPFR_RNDD);
+                mpfr_mul_ui(p5_t.hi, G_PI.hi, 3, MPFR_RNDU);
+                for (int t = 0; t < L; ++t) {
+                    int vs[3] = { g->face_var_idx[fid][t], g->face_var_idx[fid][(t + 1) % L], g->face_var_idx[fid][(t + 2) % L] };
+                    miv_add(&sum, &box->var[vs[0]], &box->var[vs[1]]);
+                    miv_add(&sum, &sum, &box->var[vs[2]]);
+                    if (!miv_finite(&sum)) { miv_clear(&p5_t); status = 0; goto done; }
+                    if (mpfr_cmp(sum.hi, p5_t.lo) < 0) { miv_clear(&p5_t); status = -1; goto done; }
+                    for (int k = 0; k < 3; ++k) {
+                        miv_add(&rest, &box->var[vs[(k + 1) % 3]], &box->var[vs[(k + 2) % 3]]);
+                        miv_sub(&req, &p5_t, &rest);
+                        miv_inter(&nv, &box->var[vs[k]], &req);
+                        if (miv_empty(&nv)) { miv_clear(&p5_t); status = -1; goto done; }
+                        if (miv_finite(&nv)) {
+                            mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                            mpfr_sub(dl, nv.lo, box->var[vs[k]].lo, MPFR_RNDN);
+                            mpfr_sub(dh, box->var[vs[k]].hi, nv.hi, MPFR_RNDN);
+                            if (mpfr_cmp_d(dl, 1e-12) > 0 || mpfr_cmp_d(dh, 1e-12) > 0) changed = 1;
+                            mpfr_clear(dl); mpfr_clear(dh);
+                            miv_set(&box->var[vs[k]], &nv);
+                        }
+                    }
+                }
+                miv_clear(&p5_t);
+            }
+
+            /* M7a Track E P6: Closed 6-gon adj/tri/alt propagation */
+            if ((poly_flags & PF_P6_6GON_CERT) && L == 6) {
+                MIval adj6_t, tri6_t, alt6_t;
+                miv_init(&adj6_t); miv_init(&tri6_t); miv_init(&alt6_t);
+                mpfr_set(adj6_t.lo, G_6GON_ADJ_LB.lo, MPFR_RNDD); mpfr_set(adj6_t.hi, G_6GON_ADJ_UB.hi, MPFR_RNDU);
+                mpfr_set(tri6_t.lo, G_6GON_TRI_LB.lo, MPFR_RNDD); mpfr_set(tri6_t.hi, G_6GON_TRI_UB.hi, MPFR_RNDU);
+                mpfr_set(alt6_t.lo, G_6GON_ALT_LB.lo, MPFR_RNDD); mpfr_mul_ui(alt6_t.hi, G_PI.hi, 3, MPFR_RNDU);
+                for (int t = 0; t < 6; ++t) {
+                    int v0 = g->face_var_idx[fid][t];
+                    int v1 = g->face_var_idx[fid][(t + 1) % 6];
+                    int v2 = g->face_var_idx[fid][(t + 2) % 6];
+                    miv_add(&sum, &box->var[v0], &box->var[v1]);
+                    if (!miv_finite(&sum)) { miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = 0; goto done; }
+                    if (mpfr_cmp(sum.hi, adj6_t.lo) < 0 || mpfr_cmp(sum.lo, adj6_t.hi) > 0) {
+                        miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = -1; goto done;
+                    }
+                    miv_sub(&req, &adj6_t, &box->var[v0]); miv_inter(&nv, &box->var[v1], &req);
+                    if (miv_empty(&nv)) { miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = -1; goto done; }
+                    if (miv_finite(&nv)) {
+                        mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                        mpfr_sub(dl, nv.lo, box->var[v1].lo, MPFR_RNDN); mpfr_sub(dh, box->var[v1].hi, nv.hi, MPFR_RNDN);
+                        if (mpfr_cmp_d(dl, 1e-12) > 0 || mpfr_cmp_d(dh, 1e-12) > 0) changed = 1;
+                        mpfr_clear(dl); mpfr_clear(dh); miv_set(&box->var[v1], &nv);
+                    }
+                    miv_sub(&req, &adj6_t, &box->var[v1]); miv_inter(&nv, &box->var[v0], &req);
+                    if (miv_empty(&nv)) { miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = -1; goto done; }
+                    if (miv_finite(&nv)) {
+                        mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                        mpfr_sub(dl, nv.lo, box->var[v0].lo, MPFR_RNDN); mpfr_sub(dh, box->var[v0].hi, nv.hi, MPFR_RNDN);
+                        if (mpfr_cmp_d(dl, 1e-12) > 0 || mpfr_cmp_d(dh, 1e-12) > 0) changed = 1;
+                        mpfr_clear(dl); mpfr_clear(dh); miv_set(&box->var[v0], &nv);
+                    }
+                    int vs[3] = { v0, v1, v2 };
+                    miv_add(&sum, &box->var[v0], &box->var[v1]); miv_add(&sum, &sum, &box->var[v2]);
+                    if (!miv_finite(&sum)) { miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = 0; goto done; }
+                    if (mpfr_cmp(sum.hi, tri6_t.lo) < 0 || mpfr_cmp(sum.lo, tri6_t.hi) > 0) {
+                        miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = -1; goto done;
+                    }
+                    for (int k = 0; k < 3; ++k) {
+                        miv_add(&rest, &box->var[vs[(k + 1) % 3]], &box->var[vs[(k + 2) % 3]]);
+                        miv_sub(&req, &tri6_t, &rest); miv_inter(&nv, &box->var[vs[k]], &req);
+                        if (miv_empty(&nv)) { miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = -1; goto done; }
+                        if (miv_finite(&nv)) {
+                            mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                            mpfr_sub(dl, nv.lo, box->var[vs[k]].lo, MPFR_RNDN); mpfr_sub(dh, box->var[vs[k]].hi, nv.hi, MPFR_RNDN);
+                            if (mpfr_cmp_d(dl, 1e-12) > 0 || mpfr_cmp_d(dh, 1e-12) > 0) changed = 1;
+                            mpfr_clear(dl); mpfr_clear(dh); miv_set(&box->var[vs[k]], &nv);
+                        }
+                    }
+                }
+                for (int p = 0; p < 2; ++p) {
+                    int vs[3] = { g->face_var_idx[fid][p], g->face_var_idx[fid][p + 2], g->face_var_idx[fid][p + 4] };
+                    miv_add(&sum, &box->var[vs[0]], &box->var[vs[1]]); miv_add(&sum, &sum, &box->var[vs[2]]);
+                    if (!miv_finite(&sum)) { miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = 0; goto done; }
+                    if (mpfr_cmp(sum.hi, alt6_t.lo) < 0) {
+                        miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = -1; goto done;
+                    }
+                    for (int k = 0; k < 3; ++k) {
+                        miv_add(&rest, &box->var[vs[(k + 1) % 3]], &box->var[vs[(k + 2) % 3]]);
+                        miv_sub(&req, &alt6_t, &rest); miv_inter(&nv, &box->var[vs[k]], &req);
+                        if (miv_empty(&nv)) { miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t); status = -1; goto done; }
+                        if (miv_finite(&nv)) {
+                            mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                            mpfr_sub(dl, nv.lo, box->var[vs[k]].lo, MPFR_RNDN);
+                            mpfr_sub(dh, box->var[vs[k]].hi, nv.hi, MPFR_RNDN);
+                            if (mpfr_cmp_d(dl, 1e-12) > 0 || mpfr_cmp_d(dh, 1e-12) > 0) changed = 1;
+                            mpfr_clear(dl); mpfr_clear(dh); miv_set(&box->var[vs[k]], &nv);
+                        }
+                    }
+                }
+                miv_clear(&adj6_t); miv_clear(&tri6_t); miv_clear(&alt6_t);
             }
         }
         if (!changed) break;
@@ -1588,13 +2095,14 @@ done:
 }
 
 /* Track B P3 (MPFR): Exact 3D two-neighbor circle intersection on S^2.
+ * Formula: w = (u/(1+c))*(pa + pb) + sign * sqrt((1 + c - 2*u^2)/((1 + c)*(1 - c^2))) * (pa x pb)
  * Returns: 1 = ok, -1 = genuine contradiction (1 + c - 2u^2 < 0), 0 = inconclusive */
 static int place_two_circle_3d_mpfr(MVec3 *pw_out, const MIval *u, const MVec3 *pa, const MVec3 *pb, int sign) {
-    MIval one, two, c, one_p_c, u2, two_u2, rad_num, c2_iv, om_c2, c1, ratio, c2_coef;
+    MIval one, two, c, one_p_c, u2, two_u2, rad_num, c2_iv, om_c2, rad_den, c1, ratio, c2_coef;
     MVec3 sum, crs, base, perp;
     miv_init(&one); miv_init(&two); miv_init(&c); miv_init(&one_p_c);
     miv_init(&u2); miv_init(&two_u2); miv_init(&rad_num); miv_init(&c2_iv);
-    miv_init(&om_c2); miv_init(&c1); miv_init(&ratio); miv_init(&c2_coef);
+    miv_init(&om_c2); miv_init(&rad_den); miv_init(&c1); miv_init(&ratio); miv_init(&c2_coef);
     mvec_init(&sum); mvec_init(&crs); mvec_init(&base); mvec_init(&perp);
     miv_set_pt_d(&one, 1.0); miv_set_pt_d(&two, 2.0);
     int rc = 0;
@@ -1612,9 +2120,11 @@ static int place_two_circle_3d_mpfr(MVec3 *pw_out, const MIval *u, const MVec3 *
     miv_sub(&om_c2, &one, &c2_iv);
     if (!miv_finite(&one_p_c) || mpfr_cmp_d(one_p_c.lo, 1e-10) <= 0) goto done;
     if (!miv_finite(&om_c2) || mpfr_cmp_d(om_c2.lo, 1e-10) <= 0) goto done;
+    miv_mul(&rad_den, &one_p_c, &om_c2);
+    if (!miv_finite(&rad_den) || mpfr_cmp_d(rad_den.lo, 1e-12) <= 0) goto done;
 
     if (!miv_div(&c1, u, &one_p_c)) goto done;
-    if (!miv_div(&ratio, &rad_num, &om_c2)) goto done;
+    if (!miv_div(&ratio, &rad_num, &rad_den)) goto done;
     int sq_rc = miv_sqrt(&c2_coef, &ratio);
     if (sq_rc != 1) { rc = sq_rc; goto done; }
 
@@ -1628,7 +2138,7 @@ static int place_two_circle_3d_mpfr(MVec3 *pw_out, const MIval *u, const MVec3 *
 done:
     miv_clear(&one); miv_clear(&two); miv_clear(&c); miv_clear(&one_p_c);
     miv_clear(&u2); miv_clear(&two_u2); miv_clear(&rad_num); miv_clear(&c2_iv);
-    miv_clear(&om_c2); miv_clear(&c1); miv_clear(&ratio); miv_clear(&c2_coef);
+    miv_clear(&om_c2); miv_clear(&rad_den); miv_clear(&c1); miv_clear(&ratio); miv_clear(&c2_coef);
     mvec_clear(&sum); mvec_clear(&crs); mvec_clear(&base); mvec_clear(&perp);
     return rc;
 }
@@ -2230,9 +2740,15 @@ int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "--verify-5gon-lemmas") == 0) {
         return run_verify_5gon_lemmas();
     }
+    if (argc >= 2 && strcmp(argv[1], "--verify-p5-chain-lemma") == 0) {
+        return run_verify_p5_chain_lemma();
+    }
+    if (argc >= 2 && strcmp(argv[1], "--verify-6gon-lemmas") == 0) {
+        return run_verify_6gon_lemmas();
+    }
 
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <certs.jsonl> [--max-certs N]\n       %s --verify-5gon-lemmas\n", argv[0], argv[0]);
+        fprintf(stderr, "usage: %s <certs.jsonl> [--max-certs N]\n       %s --verify-5gon-lemmas | --verify-p5-chain-lemma | --verify-6gon-lemmas\n", argv[0], argv[0]);
         return 2;
     }
     const char *path = argv[1];
