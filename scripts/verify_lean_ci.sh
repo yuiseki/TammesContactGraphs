@@ -265,10 +265,21 @@ with tempfile.NamedTemporaryFile(mode="w", suffix=".lean", delete=False) as f:
     tmp = pathlib.Path(f.name)
 try:
     res = subprocess.run(["lake", "env", "lean", str(tmp)], capture_output=True, text=True)
+    combined = (res.stdout or "") + "\n" + (res.stderr or "")
     if res.returncode == 0:
         print("ERROR: M6 negative control unexpectedly succeeded!", file=sys.stderr)
         sys.exit(1)
-    print(f"M6 statement-match negative control PASSED (rejected weakened statement, exit={res.returncode}).")
+    if not (
+        "type mismatch" in combined.lower()
+        and "True ↔ Trusted_tammes17_m6_integrated_completeness" in combined
+    ):
+        print(
+            "ERROR: M6 negative control failed for an unexpected reason (missing type-mismatch markers)!",
+            file=sys.stderr,
+        )
+        print(combined, file=sys.stderr)
+        sys.exit(1)
+    print(f"M6 statement-match negative control PASSED (rejected weakened statement with expected type mismatch, exit={res.returncode}).")
 finally:
     tmp.unlink(missing_ok=True)
 '
