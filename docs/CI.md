@@ -74,7 +74,7 @@ lake env lean scripts/AxiomsM5.lean  # M5: 125項目
 - ジョブのタイムアウトは `timeout-minutes: 90`、Lean の並列度は `LEAN_NUM_THREADS=2` です。
 - `scripts/run_measured.py` が各ステップ（`hygiene`、`lake-build`、`axioms-m3m4`、`axioms-m5`）の経過時間（wall）、CPU 時間（user + sys）、最大 RSS（`resource.getrusage(RUSAGE_CHILDREN)`）を計測し、依存準備（`deps-setup`）の経過時間と合わせて `$RUNNER_TEMP/lean-verification-logs/metrics.jsonl` に記録します。`deps-setup` の CPU 時間と最大 RSS は未計測（`N/A (unmeasured)`）として明示し、合計行でもゼロ扱いせず計測済みステップのみの値であることを注記します。
 - ステップ成否にかかわらず（`if: always()`）、Markdown サマリーを GitHub Actions の Job Summary（`$GITHUB_STEP_SUMMARY`）へ出力し、全ログと計測ファイルを Artifact（`lean-verification-logs-<run_id>-<attempt>`, 30日保持）として保存します。
-- GitHub Actions の計算資源はローカル Linux 環境の Stage 0 CPU 台帳（`outputs/raw/stage0_cpu_ledger.json`）とは完全に分離して管理し、CI からの自動コミットは行いません。
+- GitHub Actions の計算資源はローカル Stage 0 予算（Linux / macOS の正規化台帳 `results/stage0_cpu_ledger.json`、`docs/COMPUTE_ACCOUNTING.md` 参照）とは別の `github_actions_ci` カテゴリとして完全に分離して管理し、CI からの自動コミットは行いません。
 
 ## 6. 既知の外部依存警告
 

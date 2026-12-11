@@ -2636,6 +2636,32 @@
       "superseded_by": null,
       "source": "scripts/run_measured.py",
       "notes": "Verify Stage 0 accounting tests also pass under macOS system Python 3.9"
+    },
+    {
+      "run_id": "macos-20261211T045103Z-final-hygiene-and-accounting-check-5d0ce8",
+      "record_kind": "run",
+      "budget_category": "local_stage0",
+      "platform": "macos",
+      "measurement_method": "python_rusage_children",
+      "measurement_status": "measured",
+      "timestamp_utc": "2026-12-11T04:51:03Z",
+      "mission": "infra-accounting",
+      "step": "final-hygiene-and-accounting-check",
+      "command": [
+        "bash",
+        "-c",
+        "/opt/homebrew/bin/python3 scripts/check_lean_hygiene.py && /opt/homebrew/bin/python3 -m unittest tests/test_stage0_accounting.py && /opt/homebrew/bin/python3 scripts/stage0_ledger.py validate"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 1.381,
+      "cpu_seconds": 0.573865,
+      "user_seconds": 0.432727,
+      "sys_seconds": 0.141138,
+      "max_rss_bytes": 27590656,
+      "git_ref": "f669693",
+      "superseded_by": null,
+      "source": "scripts/run_measured.py",
+      "notes": "Final Lean hygiene check and Stage 0 accounting unit/integration verification"
     }
   ]
 }
