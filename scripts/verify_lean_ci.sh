@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-# Explicit verification build targets (M3/M4 root library + M5 proved modules).
+# Explicit verification build targets (M3/M4 root library + M5 & M6 proved modules).
 BUILD_TARGETS=(
   TammesContactGraphs
   TammesContactGraphs.GlobalOpt.Attainment
@@ -22,6 +22,11 @@ BUILD_TARGETS=(
   TammesContactGraphs.GlobalOpt.SphericalPerimeter
   TammesContactGraphs.GlobalOpt.RattlerFaces
   TammesContactGraphs.GlobalOpt.Completeness
+  TammesContactGraphs.GlobalOpt.M6TrustedStatements
+  TammesContactGraphs.GlobalOpt.M6CommonMap
+  TammesContactGraphs.GlobalOpt.M6IntervalAndEuler
+  TammesContactGraphs.GlobalOpt.M6Pruning
+  TammesContactGraphs.GlobalOpt.M6Completeness
 )
 
 LOG_DIR="${CI_LOG_DIR:-/tmp/tammes-lean-ci-logs}"
@@ -159,6 +164,7 @@ ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 REQUIRED_MIN_CHECKS = {
     "scripts/Axioms.lean": 23,
     "scripts/AxiomsM5.lean": 125,
+    "scripts/AxiomsM6.lean": 15,
 }
 
 errors = []
@@ -192,12 +198,26 @@ if errors:
         print(f"ERROR: axiom audit integrity check failed: {err}", file=sys.stderr)
     sys.exit(1)
 
-print("Axiom audit script integrity check PASSED (M3/M4 >= 23, M5 >= 125, standard axioms only).")
+print("Axiom audit script integrity check PASSED (M3/M4 >= 23, M5 >= 125, M6 >= 15, standard axioms only).")
+'
+}
+
+verify_m6_trusted_sha256() {
+  python3 -c '
+import hashlib, pathlib, sys
+expected = "1125a5c49f339cae14ec1315fc12f620ce396d5904df196a5490cff711e8a1be"
+p = pathlib.Path("TammesContactGraphs/GlobalOpt/M6TrustedStatements.lean")
+actual = hashlib.sha256(p.read_bytes()).hexdigest()
+if actual != expected:
+    print(f"ERROR: M6TrustedStatements.lean SHA-256 mismatch: expected {expected}, got {actual}", file=sys.stderr)
+    sys.exit(1)
+print(f"M6TrustedStatements.lean SHA-256 verified: {actual}")
 '
 }
 
 cmd_axioms() {
   verify_axiom_audit_scripts
+  verify_m6_trusted_sha256
 
   env LEAN_NUM_THREADS="$LEAN_THREADS" \
     python3 scripts/run_measured.py \
@@ -212,6 +232,20 @@ cmd_axioms() {
       --log-file "$LOG_DIR/axioms_m5.log" \
       --metrics-file "$METRICS_FILE" \
       -- lake env lean scripts/AxiomsM5.lean
+
+  env LEAN_NUM_THREADS="$LEAN_THREADS" \
+    python3 scripts/run_measured.py \
+      --step axioms-m6 \
+      --log-file "$LOG_DIR/axioms_m6.log" \
+      --metrics-file "$METRICS_FILE" \
+      -- lake env lean scripts/AxiomsM6.lean
+
+  env LEAN_NUM_THREADS="$LEAN_THREADS" \
+    python3 scripts/run_measured.py \
+      --step m6-statement-match \
+      --log-file "$LOG_DIR/m6_statement_match.log" \
+      --metrics-file "$METRICS_FILE" \
+      -- lake env lean scripts/CheckM6StatementMatch.lean
 }
 
 cmd_summary() {

@@ -1,9 +1,9 @@
 # TammesContactGraphs — Resumption Index & M5 Technical Handoff
 
 **Repository**: `yuiseki/TammesContactGraphs` (`main` branch)  
-**Target Milestone**: `tammes-17-M5` (`Status: READY`, canonical SHA-256 `3c0dc8ad26931fcc6c928c927a5b6110469eae17dc5d06553e84c57dd6d78416`)  
-**Governance Repo**: `yuiseki/LeanYuisekinLeftToSolve` (branch `agy/tammes-17-plan-and-m1-pilot`, PR #9 — **DO NOT MERGE**)  
-**Latest M5 Checkpoint**: **M5 mathematical proof COMPLETE** — Unit A (`ConvexHullTriangulation.lean`), Unit B-1/B-2 (`SphericalFaces.lean`), Unit B-3 (`ActiveMapConnectivity.lean`), Unit B-4/B-5a (`SphericalPerimeter.lean`), **Unit B-5b/c (`TammesContactGraphs/GlobalOpt/RattlerFaces.lean`: `rattler_mem_unique_open_face`, `rattler_not_mem_small_face`, `rattler_mem_unique_six_or_seven_face`)**, and **Unit C (`TammesContactGraphs/GlobalOpt/Completeness.lean`: `tammes17_m5_universal_baseline`, `activeMap_vertexDeg_eq_contactDeg`, `AdmissibleL17`, `admissibleL17_of_minEdgeOptimal17`, `tammes17_m5_integrated_completeness`)** are complete, built with `0` warnings, added to CI `BUILD_TARGETS`, and axiom-audited (`[propext, Classical.choice, Quot.sound]`, `23` M3/M4 + `125` M5 = `148` checks; `0` hygiene violations across `22` files). Note: M5 Task 4 numerical screening (`scripts/screen_tammes17_counterexamples.py`) remains unexecuted, and global optimality of Tammes `N = 17` (`tammes17 = Real.arccos uD`) is not yet proved.
+**Target Milestone**: `tammes-17-M6` (Mathematical Search-Space Reduction, locked `M6TrustedStatements.lean` SHA-256 `1125a5c49f339cae14ec1315fc12f620ce396d5904df196a5490cff711e8a1be`)  
+**Governance Repo**: `yuiseki/LeanYuisekinLeftToSolve` (read-only approved commit `4b6f84820b4e9664e0d4ebad35e18344b816f314`)  
+**Latest M6 Checkpoint**: **M6 Lean formalization COMPLETE** — all 15 locked theorems (`M6CommonMap.lean`, `M6IntervalAndEuler.lean`, `M6Pruning.lean`, `M6Completeness.lean`) are proved, built with `0` warnings, axiom-audited (`scripts/AxiomsM6.lean`: `[propext, Classical.choice, Quot.sound]`, `15` checks), and mechanically statement-matched (`scripts/CheckM6StatementMatch.lean` via `Iff.rfl`). M5 mathematical proof (`125` checks) and M3/M4 (`23` checks) remain intact (`163` total axiom checks). Note: M5 Task 4 numerical screening (`scripts/screen_tammes17_counterexamples.py`) remains unexecuted, large-scale graph enumeration (`n = 15..17`) and `M6d` have not started, and global optimality of Tammes `N = 17` (`tammes17 = Real.arccos uD`) is not yet proved.
 
 ---
 
