@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Run a command while measuring wall time, CPU time, and max RSS (Linux & macOS),
 streaming output live and saving logs, JSONL metrics, and optional normalized Stage 0
-ledger records without swallowing exit codes."""
+ledger records without swallowing exit codes.
+
+Child processes are launched in their own POSIX session/process group so that
+interruptions (KeyboardInterrupt / SIGTERM) terminate the entire descendant tree
+rather than leaving orphaned worker processes behind."""
 
 from __future__ import annotations
 
 import argparse
 import datetime
 import json
+import os
 import pathlib
 import resource
 import signal
@@ -47,6 +52,39 @@ def _detect_git_ref() -> str:
         return out or "unknown"
     except Exception:
         return "unknown"
+
+
+def _terminate_process_group(proc: subprocess.Popen[str], grace_seconds: float = 3.0) -> None:
+    """Terminate proc and all descendants in its process group (POSIX)."""
+    pgid = proc.pid
+    # 1. Graceful SIGTERM to the entire process group
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    elif proc.poll() is None:
+        proc.terminate()
+
+    # 2. Wait for the group leader to exit, then escalate to SIGKILL if needed
+    try:
+        proc.wait(timeout=grace_seconds)
+    except subprocess.TimeoutExpired:
+        if hasattr(os, "killpg"):
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        else:
+            proc.kill()
+        proc.wait()
+
+    # 3. Ensure no surviving descendants remain in the process group even if leader exited
+    if hasattr(os, "killpg"):
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def run_measured(
@@ -91,6 +129,7 @@ def run_measured(
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
+            start_new_session=True,
         )
         assert proc.stdout is not None
         for line in proc.stdout:
@@ -101,19 +140,19 @@ def run_measured(
                 log_fh.flush()
         rc = proc.wait()
     except KeyboardInterrupt:
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+        if proc is not None:
+            _terminate_process_group(proc)
         rc = 128 + interrupted_sig if interrupted_sig is not None else 130
     except OSError as exc:
         print(f"ERROR: failed to execute command {cmd[0]!r}: {exc}", file=sys.stderr)
         rc = 127
     finally:
         signal.signal(signal.SIGTERM, prev_sigterm)
+        if proc is not None and proc.stdout is not None:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
         if log_fh is not None:
             log_fh.close()
 
