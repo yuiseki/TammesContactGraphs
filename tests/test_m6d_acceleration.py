@@ -284,7 +284,7 @@ class TestM6dAcceleration(unittest.TestCase):
     def test_verify_lean_ci_negative_control_tightened(self) -> None:
         """Ensure scripts/verify_lean_ci.sh checks the specific type-mismatch diagnostic."""
         ci_script = (ROOT / "scripts" / "verify_lean_ci.sh").read_text(encoding="utf-8")
-        self.assertIn('"Type mismatch"', ci_script)
+        self.assertIn('"type mismatch"', ci_script)
         self.assertIn('"True ↔ Trusted_tammes17_m6_integrated_completeness"', ci_script)
 
 

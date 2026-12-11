@@ -269,11 +269,10 @@ try:
     if res.returncode == 0:
         print("ERROR: M6 negative control unexpectedly succeeded!", file=sys.stderr)
         sys.exit(1)
-    expected_markers = (
-        "Type mismatch",
-        "True ↔ Trusted_tammes17_m6_integrated_completeness",
-    )
-    if not all(m in combined for m in expected_markers):
+    if not (
+        "type mismatch" in combined.lower()
+        and "True ↔ Trusted_tammes17_m6_integrated_completeness" in combined
+    ):
         print(
             "ERROR: M6 negative control failed for an unexpected reason (missing type-mismatch markers)!",
             file=sys.stderr,
