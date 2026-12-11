@@ -2662,6 +2662,34 @@
       "superseded_by": null,
       "source": "scripts/run_measured.py",
       "notes": "Final Lean hygiene check and Stage 0 accounting unit/integration verification"
+    },
+    {
+      "run_id": "macos-20261211T050703Z-test-stage0-accounting-expanded-5e30e5",
+      "record_kind": "run",
+      "budget_category": "local_stage0",
+      "platform": "macos",
+      "measurement_method": "python_rusage_children",
+      "measurement_status": "measured",
+      "timestamp_utc": "2026-12-11T05:07:03Z",
+      "mission": "infra-accounting",
+      "step": "test-stage0-accounting-expanded",
+      "command": [
+        "/opt/homebrew/bin/python3",
+        "-m",
+        "unittest",
+        "-v",
+        "tests/test_stage0_accounting.py"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 1.408,
+      "cpu_seconds": 0.636543,
+      "user_seconds": 0.449839,
+      "sys_seconds": 0.186704,
+      "max_rss_bytes": 25853952,
+      "git_ref": "145f82b",
+      "superseded_by": null,
+      "source": "scripts/run_measured.py",
+      "notes": "Run expanded 12-test Stage 0 accounting suite (pgroup kill, reserves, CI compat)"
     }
   ]
 }
