@@ -27,6 +27,7 @@ BUILD_TARGETS=(
   TammesContactGraphs.GlobalOpt.M6IntervalAndEuler
   TammesContactGraphs.GlobalOpt.M6Pruning
   TammesContactGraphs.GlobalOpt.M6Completeness
+  TammesContactGraphs.GlobalOpt.M7SoundnessLemmas
 )
 
 LOG_DIR="${CI_LOG_DIR:-/tmp/tammes-lean-ci-logs}"
@@ -165,6 +166,7 @@ REQUIRED_MIN_CHECKS = {
     "scripts/Axioms.lean": 23,
     "scripts/AxiomsM5.lean": 125,
     "scripts/AxiomsM6.lean": 15,
+    "scripts/AxiomsM7a.lean": 9,
 }
 
 errors = []
@@ -198,7 +200,7 @@ if errors:
         print(f"ERROR: axiom audit integrity check failed: {err}", file=sys.stderr)
     sys.exit(1)
 
-print("Axiom audit script integrity check PASSED (M3/M4 >= 23, M5 >= 125, M6 >= 15, standard axioms only).")
+print("Axiom audit script integrity check PASSED (M3/M4 >= 23, M5 >= 125, M6 >= 15, M7a >= 9, standard axioms only).")
 '
 }
 
@@ -239,6 +241,13 @@ cmd_axioms() {
       --log-file "$LOG_DIR/axioms_m6.log" \
       --metrics-file "$METRICS_FILE" \
       -- lake env lean scripts/AxiomsM6.lean
+
+  env LEAN_NUM_THREADS="$LEAN_THREADS" \
+    python3 scripts/run_measured.py \
+      --step axioms-m7a \
+      --log-file "$LOG_DIR/axioms_m7a.log" \
+      --metrics-file "$METRICS_FILE" \
+      -- lake env lean scripts/AxiomsM7a.lean
 
   env LEAN_NUM_THREADS="$LEAN_THREADS" \
     python3 scripts/run_measured.py \

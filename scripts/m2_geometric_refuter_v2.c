@@ -52,14 +52,17 @@
 #define ST_CONTRA   1
 #define ST_NUM_FAIL (-1)
 
-/* Poly-flag bits (Track B) */
-#define PF_P1A_CAP_UB   (1 << 0)
-#define PF_P1B_REG_UB   (1 << 1)
-#define PF_P2A_5GON_LB  (1 << 2)
-#define PF_P2B_5GON_ADJ (1 << 3)
-#define PF_P3_R3_CLOSE  (1 << 4)
-#define PF_P4_CHAIN_ADJ (1 << 5)
-#define PF_ALL          (PF_P1A_CAP_UB | PF_P1B_REG_UB | PF_P2A_5GON_LB | PF_P2B_5GON_ADJ | PF_P3_R3_CLOSE | PF_P4_CHAIN_ADJ)
+/* Poly-flag bits (M6f Track B + M7a Track E) */
+#define PF_P1A_CAP_UB    (1 << 0)
+#define PF_P1B_REG_UB    (1 << 1)
+#define PF_P2A_5GON_LB   (1 << 2)
+#define PF_P2B_5GON_ADJ  (1 << 3)
+#define PF_P3_R3_CLOSE   (1 << 4)
+#define PF_P4_CHAIN_ADJ  (1 << 5)
+#define PF_P5_4CHAIN_LB  (1 << 6)
+#define PF_P6_6GON_CERT  (1 << 7)
+#define PF_ALL           (PF_P1A_CAP_UB | PF_P1B_REG_UB | PF_P2A_5GON_LB | PF_P2B_5GON_ADJ | PF_P3_R3_CLOSE | PF_P4_CHAIN_ADJ)
+#define PF_M7A_ALL       (PF_ALL | PF_P5_4CHAIN_LB | PF_P6_6GON_CERT)
 
 /* Outward-enclosed exact Tammes N=17 inner-product bounds from M3/M5/M6 Lean theorems */
 static const double U_MIN_F6 = 0.599999999999;        /* < 3/5 (Attainment.lean) */
@@ -70,6 +73,15 @@ static const double U_MAX_D  = 0.628094415072;        /* > 628094415071/10^12 (R
 static const double FIVE_GON_SUM_LB = 10.71;          /* exact 1071/100 */
 static const double FIVE_GON_ADJ_LB = 3.59;           /* exact 359/100 */
 static const double FIVE_GON_ADJ_UB = 4.84;           /* exact 484/100 */
+
+/* M7a Track E MPFR-certified exact rational 4-chain (L>=5) and closed 6-gon constants */
+static const double FOUR_CHAIN_SUM_LB = 5.87;         /* exact 587/100 for u in [3/5, U_MAX_D] */
+static const double SIX_GON_SUM_LB    = 14.20;        /* exact 1420/100 for u in [3/5, U_MAX_D] */
+static const double SIX_GON_ADJ_LB    = 3.95;         /* exact 395/100 for u in [3/5, U_MAX_D] */
+static const double SIX_GON_ADJ_UB    = 6.05;         /* exact 605/100 for u in [3/5, U_MAX_D] */
+static const double SIX_GON_TRI_LB    = 6.80;         /* exact 680/100 for u in [3/5, U_MAX_D] */
+static const double SIX_GON_TRI_UB    = 8.30;         /* exact 830/100 for u in [3/5, U_MAX_D] */
+static const double SIX_GON_ALT_LB    = 5.50;         /* exact 550/100 for u in [3/5, U_MAX_D] */
 
 /* ---------------- Strict Outward-Rounded Interval Arithmetic (A1-1, A1-3, A1-4) ---------------- */
 typedef struct {
@@ -482,7 +494,7 @@ static int parse_graph(FastReader *fr, Graph *g) {
 
 /* ---------------- Stage 1: Linear Angle System + Certified Farkas Dual ---------------- */
 #define MAX_LP_VARS 128
-#define MAX_LP_ROWS 560
+#define MAX_LP_ROWS 1024
 
 typedef struct {
     int nvars;
@@ -656,6 +668,49 @@ static int solve_stage1_lp(const Graph *g, Ival u_iv, int poly_flags, Stage1LP *
                     memset(row, 0, (size_t)lp->nvars * sizeof(double));
                     row[0] = 3.0; row[j0] = -1.0; row[j1] = -1.0;
                     lp_add_row(lp, row, 0.0);
+                }
+            }
+
+            /* M7a Track E P5: MPFR-certified universal 4-edge chain 3-angle lower bound (all L >= 5) */
+            if (poly_flags & PF_P5_4CHAIN_LB) {
+                for (int t = 0; t < L; ++t) {
+                    int j0 = 1 + g->face_var_idx[fid][t];
+                    int j1 = 1 + g->face_var_idx[fid][(t + 1) % L];
+                    int j2 = 1 + g->face_var_idx[fid][(t + 2) % L];
+                    memset(row, 0, (size_t)lp->nvars * sizeof(double));
+                    row[j0] = -1.0; row[j1] = -1.0; row[j2] = -1.0;
+                    lp_add_row(lp, row, -FOUR_CHAIN_SUM_LB + 1e-12);
+                }
+            }
+
+            /* M7a Track E P6: MPFR-certified closed 6-gon bounds (sum, adj pair LB/UB, 3-consec LB/UB, alt-3 LB) */
+            if ((poly_flags & PF_P6_6GON_CERT) && L == 6) {
+                memset(row, 0, (size_t)lp->nvars * sizeof(double));
+                for (int t = 0; t < 6; ++t) row[1 + g->face_var_idx[fid][t]] -= 1.0;
+                lp_add_row(lp, row, -SIX_GON_SUM_LB + 1e-12);
+                for (int t = 0; t < 6; ++t) {
+                    int j0 = 1 + g->face_var_idx[fid][t];
+                    int j1 = 1 + g->face_var_idx[fid][(t + 1) % 6];
+                    int j2 = 1 + g->face_var_idx[fid][(t + 2) % 6];
+                    memset(row, 0, (size_t)lp->nvars * sizeof(double));
+                    row[j0] = -1.0; row[j1] = -1.0;
+                    lp_add_row(lp, row, -SIX_GON_ADJ_LB + 1e-12);
+                    memset(row, 0, (size_t)lp->nvars * sizeof(double));
+                    row[j0] = 1.0; row[j1] = 1.0;
+                    lp_add_row(lp, row, SIX_GON_ADJ_UB + 1e-12);
+                    memset(row, 0, (size_t)lp->nvars * sizeof(double));
+                    row[j0] = -1.0; row[j1] = -1.0; row[j2] = -1.0;
+                    lp_add_row(lp, row, -SIX_GON_TRI_LB + 1e-12);
+                    memset(row, 0, (size_t)lp->nvars * sizeof(double));
+                    row[j0] = 1.0; row[j1] = 1.0; row[j2] = 1.0;
+                    lp_add_row(lp, row, SIX_GON_TRI_UB + 1e-12);
+                }
+                for (int p = 0; p < 2; ++p) {
+                    memset(row, 0, (size_t)lp->nvars * sizeof(double));
+                    row[1 + g->face_var_idx[fid][p]] = -1.0;
+                    row[1 + g->face_var_idx[fid][p + 2]] = -1.0;
+                    row[1 + g->face_var_idx[fid][p + 4]] = -1.0;
+                    lp_add_row(lp, row, -SIX_GON_ALT_LB + 1e-12);
                 }
             }
         }
@@ -864,6 +919,9 @@ static int propagate_angles(const Graph *g, Ival u_iv, int poly_flags, AngleBox 
             if ((poly_flags & PF_P2A_5GON_LB) && L == 5 && FIVE_GON_SUM_LB > min_sum.lo) {
                 min_sum = iv_point(FIVE_GON_SUM_LB);
             }
+            if ((poly_flags & PF_P6_6GON_CERT) && L == 6 && SIX_GON_SUM_LB > min_sum.lo) {
+                min_sum = iv_point(SIX_GON_SUM_LB);
+            }
             /* Upper bound on sum */
             double ub_val = rd_up_trans((double)L * M_PI);
             if ((poly_flags & PF_P1A_CAP_UB) && (L == 5 || L == 6) && cap_ub[L] < ub_val) {
@@ -949,6 +1007,71 @@ static int propagate_angles(const Graph *g, Ival u_iv, int poly_flags, AngleBox 
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            /* M7a Track E P5: 4-edge chain 3-angle lower bound propagation (all L >= 5) */
+            if (poly_flags & PF_P5_4CHAIN_LB) {
+                Ival p5_target = iv_make(FOUR_CHAIN_SUM_LB, rd_up_trans(3.0 * M_PI));
+                for (int t = 0; t < L; ++t) {
+                    int vs[3] = { g->face_var_idx[fid][t], g->face_var_idx[fid][(t + 1) % L], g->face_var_idx[fid][(t + 2) % L] };
+                    Ival tsum = iv_add(iv_add(box->var[vs[0]], box->var[vs[1]]), box->var[vs[2]]);
+                    if (!iv_finite(tsum)) return ST_NUM_FAIL;
+                    if (tsum.hi < p5_target.lo) return ST_CONTRA;
+                    for (int k = 0; k < 3; ++k) {
+                        Ival rest = iv_add(box->var[vs[(k + 1) % 3]], box->var[vs[(k + 2) % 3]]);
+                        Ival req = iv_sub(p5_target, rest);
+                        Ival nv = iv_inter(box->var[vs[k]], req);
+                        if (iv_empty(nv)) return ST_CONTRA;
+                        if (nv.lo > box->var[vs[k]].lo + 1e-12 || nv.hi < box->var[vs[k]].hi - 1e-12) {
+                            box->var[vs[k]] = nv;
+                            changed = 1;
+                        }
+                    }
+                }
+            }
+
+            /* M7a Track E P6: Closed 6-gon adjacent-pair, 3-consec, and alt-3 propagation */
+            if ((poly_flags & PF_P6_6GON_CERT) && L == 6) {
+                Ival adj6_t = iv_make(SIX_GON_ADJ_LB, SIX_GON_ADJ_UB);
+                Ival tri6_t = iv_make(SIX_GON_TRI_LB, SIX_GON_TRI_UB);
+                Ival alt6_t = iv_make(SIX_GON_ALT_LB, rd_up_trans(3.0 * M_PI));
+                for (int t = 0; t < 6; ++t) {
+                    int v0 = g->face_var_idx[fid][t];
+                    int v1 = g->face_var_idx[fid][(t + 1) % 6];
+                    int v2 = g->face_var_idx[fid][(t + 2) % 6];
+                    Ival psum = iv_add(box->var[v0], box->var[v1]);
+                    if (!iv_finite(psum)) return ST_NUM_FAIL;
+                    if (psum.hi < adj6_t.lo || psum.lo > adj6_t.hi) return ST_CONTRA;
+                    Ival nv1 = iv_inter(box->var[v1], iv_sub(adj6_t, box->var[v0]));
+                    if (iv_empty(nv1)) return ST_CONTRA;
+                    if (nv1.lo > box->var[v1].lo + 1e-12 || nv1.hi < box->var[v1].hi - 1e-12) { box->var[v1] = nv1; changed = 1; }
+                    Ival nv0 = iv_inter(box->var[v0], iv_sub(adj6_t, box->var[v1]));
+                    if (iv_empty(nv0)) return ST_CONTRA;
+                    if (nv0.lo > box->var[v0].lo + 1e-12 || nv0.hi < box->var[v0].hi - 1e-12) { box->var[v0] = nv0; changed = 1; }
+
+                    int vs[3] = { v0, v1, v2 };
+                    Ival tsum = iv_add(iv_add(box->var[v0], box->var[v1]), box->var[v2]);
+                    if (!iv_finite(tsum)) return ST_NUM_FAIL;
+                    if (tsum.hi < tri6_t.lo || tsum.lo > tri6_t.hi) return ST_CONTRA;
+                    for (int k = 0; k < 3; ++k) {
+                        Ival rest = iv_add(box->var[vs[(k + 1) % 3]], box->var[vs[(k + 2) % 3]]);
+                        Ival nv = iv_inter(box->var[vs[k]], iv_sub(tri6_t, rest));
+                        if (iv_empty(nv)) return ST_CONTRA;
+                        if (nv.lo > box->var[vs[k]].lo + 1e-12 || nv.hi < box->var[vs[k]].hi - 1e-12) { box->var[vs[k]] = nv; changed = 1; }
+                    }
+                }
+                for (int p = 0; p < 2; ++p) {
+                    int vs[3] = { g->face_var_idx[fid][p], g->face_var_idx[fid][p + 2], g->face_var_idx[fid][p + 4] };
+                    Ival asum = iv_add(iv_add(box->var[vs[0]], box->var[vs[1]]), box->var[vs[2]]);
+                    if (!iv_finite(asum)) return ST_NUM_FAIL;
+                    if (asum.hi < alt6_t.lo) return ST_CONTRA;
+                    for (int k = 0; k < 3; ++k) {
+                        Ival rest = iv_add(box->var[vs[(k + 1) % 3]], box->var[vs[(k + 2) % 3]]);
+                        Ival nv = iv_inter(box->var[vs[k]], iv_sub(alt6_t, rest));
+                        if (iv_empty(nv)) return ST_CONTRA;
+                        if (nv.lo > box->var[vs[k]].lo + 1e-12 || nv.hi < box->var[vs[k]].hi - 1e-12) { box->var[vs[k]] = nv; changed = 1; }
                     }
                 }
             }
@@ -1181,7 +1304,7 @@ static int place_hinge_3d(Ival u, IVec3 pa, IVec3 pb, Ival th, IVec3 *pw_out) {
  *   w.pa = u  AND  w.pb = u
  * satisfies (with c = pa.pb):
  *   1 + c - 2*u^2 >= 0  (2-edge triangle inequality: d(a,b) <= 2t)
- *   w = (u/(1+c))*(pa + pb) + sign * sqrt((1 + c - 2*u^2)/(1 - c^2)) * (pa x pb)
+ *   w = (u/(1+c))*(pa + pb) + sign * sqrt((1 + c - 2*u^2)/((1 + c)*(1 - c^2))) * (pa x pb)
  * Returns ST_CONTRA if 1 + c - 2*u^2 < 0 strictly, ST_NUM_FAIL if degenerate/non-finite,
  * else ST_OK with *pw_out populated for sign in {+1, -1}. */
 static int place_two_circle_3d(Ival u, IVec3 pa, IVec3 pb, int sign, IVec3 *pw_out) {
@@ -1197,11 +1320,13 @@ static int place_two_circle_3d(Ival u, IVec3 pa, IVec3 pb, int sign, IVec3 *pw_o
     Ival one_m_c2 = iv_sub(iv_point(1.0), iv_sqr(c));
     if (!iv_finite(one_p_c) || one_p_c.lo <= 1e-10) return ST_NUM_FAIL;
     if (!iv_finite(one_m_c2) || one_m_c2.lo <= 1e-10) return ST_NUM_FAIL;
+    Ival rad_den = iv_mul(one_p_c, one_m_c2);
+    if (!iv_finite(rad_den) || rad_den.lo <= 1e-12) return ST_NUM_FAIL;
 
     Ival c1;
     if (iv_div_safe(u, one_p_c, &c1) != ST_OK) return ST_NUM_FAIL;
     Ival ratio;
-    if (iv_div_safe(rad_num, one_m_c2, &ratio) != ST_OK) return ST_NUM_FAIL;
+    if (iv_div_safe(rad_num, rad_den, &ratio) != ST_OK) return ST_NUM_FAIL;
     Ival c2;
     int st = iv_sqrt_safe(ratio, &c2);
     if (st != ST_OK) return st;
