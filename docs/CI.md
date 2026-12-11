@@ -74,7 +74,7 @@ lake env lean scripts/AxiomsM5.lean  # M5: 125項目
 - ジョブのタイムアウトは `timeout-minutes: 90`、Lean の並列度は `LEAN_NUM_THREADS=2` です。
 - `scripts/run_measured.py` が各ステップ（`hygiene`、`lake-build`、`axioms-m3m4`、`axioms-m5`）の経過時間（wall）、CPU 時間（user + sys）、最大 RSS（`resource.getrusage(RUSAGE_CHILDREN)`）を計測し、依存準備（`deps-setup`）の経過時間と合わせて `$RUNNER_TEMP/lean-verification-logs/metrics.jsonl` に記録します。`deps-setup` の CPU 時間と最大 RSS は未計測（`N/A (unmeasured)`）として明示し、合計行でもゼロ扱いせず計測済みステップのみの値であることを注記します。
 - ステップ成否にかかわらず（`if: always()`）、Markdown サマリーを GitHub Actions の Job Summary（`$GITHUB_STEP_SUMMARY`）へ出力し、全ログと計測ファイルを Artifact（`lean-verification-logs-<run_id>-<attempt>`, 30日保持）として保存します。
-- GitHub Actions の計算資源はローカル Linux 環境の Stage 0 CPU 台帳（`outputs/raw/stage0_cpu_ledger.json`）とは完全に分離して管理し、CI からの自動コミットは行いません。
+- GitHub Actions の計算資源はローカル Stage 0 予算（Linux / macOS の正規化台帳 `results/stage0_cpu_ledger.json`、`docs/COMPUTE_ACCOUNTING.md` 参照）とは別の `github_actions_ci` カテゴリとして完全に分離して管理し、CI からの自動コミットは行いません。
 
 ## 6. 既知の外部依存警告
 
@@ -98,8 +98,14 @@ lake env lean scripts/AxiomsM5.lean  # M5: 125項目
 2. `scripts/AxiomsM5.lean` に新モジュールの `import` と主要定理の `#guard_msgs` + `#print axioms` を追加する。
 3. `INDEX.md` のモジュール一覧・監査項目数を更新する。
 
-## 9. `main` のブランチ保護で必須にすべきステータスチェック名
+## 9. CI の責務分離とブランチ保護の必須ステータスチェック
 
-GitHub の `main` ブランチ保護ルール（Branch protection rules / Rulesets）で必須ステータスチェックに設定する名前は以下の 1 件です。
+計算資源台帳やドキュメントのみを変更する PR で Lean / Mathlib の全体再ビルドが走らないよう、CI を 2 つのワークフローに分離しています。
 
-- **`Lean Verification`**（`.github/workflows/lean-verification.yml` のジョブ `lean-verification` の固定名）
+1. **`Lean Verification`**（`.github/workflows/lean-verification.yml`、Ubuntu）:
+   - `main` のブランチ保護で必須ステータスチェックに設定するジョブ名です。
+   - ワークフロー先頭に `paths:` フィルタを置くと、非 Lean 変更のみの PR で必須チェックが永久に `Expected` 待機となるため、ジョブ内で `git diff --name-only` による変更範囲判定（`Detect Lean verification scope`）を行います。
+   - **フル検証を実行する対象**: `*.lean`（`TammesContactGraphs/**`、`scripts/Axioms.lean`、`scripts/AxiomsM5.lean` を含む）、`lean-toolchain`、`lakefile.toml`、`lakefile.lean`、`lake-manifest.json`、`scripts/check_lean_hygiene.py`、`scripts/verify_lean_ci.sh`、`.github/workflows/lean-verification.yml` の変更、および手動実行（`workflow_dispatch`）。
+   - 台帳 JSON・台帳管理 Python・台帳テスト・ドキュメントのみの変更時は、Lean / Mathlib のセットアップと再ビルドをスキップして数秒で `success` を返します。
+2. **`Compute Accounting`**（`.github/workflows/compute-accounting.yml`、`ubuntu-latest` / `macos-latest` マトリックス）:
+   - Lean、Mathlib、`plantri`、SymPy を一切インストールせず、標準ライブラリの `python3` のみで `tests/test_stage0_accounting.py`、台帳スキーマ検証、`preflight` 判定、および `scripts/run_measured.py` の既存 CI 後方互換性（`metrics.jsonl`、`--record-wall`、`--render-summary`、終了コード保持、非台帳モード）を検証します。

@@ -27,24 +27,114 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
+      - name: Detect Lean verification scope
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          event = os.environ.get("EVENT_NAME", "")
+          head = os.environ.get("HEAD_SHA", "HEAD")
+          gh_out = pathlib.Path(os.environ["GITHUB_OUTPUT"])
+
+          EXACT_PATHS = {
+              "lean-toolchain",
+              "lakefile.toml",
+              "lakefile.lean",
+              "lake-manifest.json",
+              "scripts/check_lean_hygiene.py",
+              "scripts/verify_lean_ci.sh",
+              ".github/workflows/lean-verification.yml",
+          }
+
+          def is_lean_scope(path: str) -> bool:
+              return path.endswith(".lean") or path in EXACT_PATHS
+
+          def emit(needs_lean: bool, reason: str, matched: list[str]) -> None:
+              val = "true" if needs_lean else "false"
+              with gh_out.open("a", encoding="utf-8") as fh:
+                  fh.write(f"needs_lean={val}\n")
+                  fh.write(f"reason={reason}\n")
+              print(f"[lean-scope] needs_lean={val} reason={reason}")
+              if matched:
+                  print("[lean-scope] matched files:")
+                  for m in matched:
+                      print(f"  - {m}")
+
+          if event == "workflow_dispatch":
+              emit(True, "manual workflow_dispatch always runs full Lean verification", [])
+              sys.exit(0)
+
+          base = ""
+          if event == "pull_request":
+              base = os.environ.get("PR_BASE_SHA", "")
+          elif event == "push":
+              base = os.environ.get("PUSH_BEFORE_SHA", "")
+
+          if not base or set(base) == {"0"}:
+              emit(True, f"no comparable base SHA for event={event}; running conservatively", [])
+              sys.exit(0)
+
+          try:
+              out = subprocess.check_output(
+                  ["git", "diff", "--name-only", base, head],
+                  text=True,
+              )
+          except subprocess.CalledProcessError:
+              emit(True, f"git diff {base}..{head} unavailable; running conservatively", [])
+              sys.exit(0)
+
+          changed = [ln.strip() for ln in out.splitlines() if ln.strip()]
+          matched = [p for p in changed if is_lean_scope(p)]
+          if matched:
+              emit(True, f"{len(matched)} Lean/verification file(s) changed", matched)
+          else:
+              emit(
+                  False,
+                  f"no Lean/Lake/axiom/hygiene/workflow files changed ({len(changed)} non-Lean file(s))",
+                  [],
+              )
+          PY
+
+      - name: Publish skip summary when Lean scope is unchanged
+        if: steps.changes.outputs.needs_lean == 'false'
+        run: |
+          {
+            echo "## Lean Verification Summary (Skipped — Non-Lean Changes Only)"
+            echo ""
+            echo "- **Reason**: ${{ steps.changes.outputs.reason }}"
+            echo "- **Branch Protection**: Reported \`Lean Verification\` as \`success\` without rebuilding Lean/Mathlib."
+            echo "- **Manual Override**: Trigger \`workflow_dispatch\` to force a full Lean rebuild and axiom audit."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Prepare CI log directory
+        if: steps.changes.outputs.needs_lean == 'true'
         run: |
           LOG_DIR="${RUNNER_TEMP}/lean-verification-logs"
           mkdir -p "$LOG_DIR"
           echo "CI_LOG_DIR=${LOG_DIR}" >> "$GITHUB_ENV"
 
       - name: Cache external Lake packages only (never .lake/build)
+        if: steps.changes.outputs.needs_lean == 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .lake/packages
           key: lean-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}
 
       - name: Record dependency setup start time
+        if: steps.changes.outputs.needs_lean == 'true'
         run: python3 -c "import time; print(time.time())" > "$CI_LOG_DIR/dep_start.txt"
 
       - name: Install Lean toolchain and fetch Mathlib cache
+        if: steps.changes.outputs.needs_lean == 'true'
         uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1.7.0
         with:
           auto-config: false
@@ -55,6 +145,7 @@ jobs:
           use-mathlib-cache: true
 
       - name: Record dependency setup duration and verify pinned files
+        if: steps.changes.outputs.needs_lean == 'true'
         run: |
           DEP_WALL="$(python3 -c "import time, pathlib; start = float(pathlib.Path('$CI_LOG_DIR/dep_start.txt').read_text().strip()); print(f'{max(0.0, time.time() - start):.3f}')")"
           python3 scripts/run_measured.py \
@@ -65,21 +156,24 @@ jobs:
           bash scripts/verify_lean_ci.sh env-info --log-dir "$CI_LOG_DIR"
 
       - name: Run Lean source hygiene checks
+        if: steps.changes.outputs.needs_lean == 'true'
         run: bash scripts/verify_lean_ci.sh hygiene --log-dir "$CI_LOG_DIR"
 
       - name: Build M3/M4 and M5 Lean targets
+        if: steps.changes.outputs.needs_lean == 'true'
         run: bash scripts/verify_lean_ci.sh build --log-dir "$CI_LOG_DIR"
 
       - name: Audit Lean axioms (M3/M4 and M5)
+        if: steps.changes.outputs.needs_lean == 'true'
         run: bash scripts/verify_lean_ci.sh axioms --log-dir "$CI_LOG_DIR"
 
       - name: Publish verification summary
-        if: always() && env.CI_LOG_DIR != ''
+        if: always() && steps.changes.outputs.needs_lean == 'true' && env.CI_LOG_DIR != ''
         run: |
           bash scripts/verify_lean_ci.sh summary --log-dir "$CI_LOG_DIR" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload verification logs and metrics
-        if: always() && env.CI_LOG_DIR != ''
+        if: always() && steps.changes.outputs.needs_lean == 'true' && env.CI_LOG_DIR != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lean-verification-logs-${{ github.run_id }}-${{ github.run_attempt }}

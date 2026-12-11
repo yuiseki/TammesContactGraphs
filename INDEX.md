@@ -17,11 +17,17 @@
    - External sibling repos (`.lake/packages/lean-geodesy` is read-only; no extensions to `LeanStateEstimation`, etc.).
    - `M1`, `M2`, `README.md`, or the body of `M5-global-necessary-conditions.md` in `LeanYuisekinLeftToSolve.agy`.
 4. **Path Hygiene**: Never commit local home-directory or workspace absolute paths in any tracked file.
-5. **Resource Isolation**: Execute ALL Lean builds, Lean checks, Python scripts, and tests **serially** (never overlap heavy jobs; never use `pgrep -f`, `pkill -f`, `du`, or `|| true`) inside the locked shared cgroup:
-   ```bash
-   ./scripts/run_in_shared_cgroup.sh --telemetry-out results/<name>_telemetry.json -- \
-     taskset -c 0,1 <command>
-   ```
+5. **Resource Isolation & Portable CPU Accounting**: Execute ALL Lean builds, Lean checks, Python scripts, and tests **serially** (never overlap heavy jobs; never use `pgrep -f`, `pkill -f`, `du`, or `|| true`), using environment-appropriate measurement/enforcement and recording into the Git-tracked portable ledger (`results/stage0_cpu_ledger.json`, see `docs/COMPUTE_ACCOUNTING.md`):
+   - **Linux host** (kernel-enforced shared cgroup slice):
+     ```bash
+     ./scripts/run_in_shared_cgroup.sh --telemetry-out results/<name>_telemetry.json -- \
+       taskset -c 0,1 <command>
+     ```
+   - **macOS host** (advisory `LEAN_NUM_THREADS=2` + `RUSAGE_CHILDREN` measurement into the portable ledger; no Linux cgroup hard kill):
+     ```bash
+     LEAN_NUM_THREADS=2 python3 scripts/run_measured.py \
+       --step <step> --mission <mission> --ledger results/stage0_cpu_ledger.json -- <command>
+     ```
 
 ### Exact Build & Axiom Verification Commands
 ```bash
@@ -148,9 +154,10 @@
 | `scripts/AxiomsM5.lean` (`545`) | M5 (`125`) `#guard_msgs` axiom checks across 10 `GlobalOpt` modules | `#print axioms` on lines `22..545` |
 | `scripts/verify_m5_certificates.py` (`187`) | Rational generator/checker for M5 deg-11 Delsarte & geometric margins | `build_delsarte17_factored_poly` (`73`), `check_delsarte_certificate` (`98`) |
 | `scripts/screen_tammes17_counterexamples.py` (`212`) | Bounded Riesz + SLSQP counterexample screening (**NOT YET EXECUTED**) | `riesz_lbfgs_polish` (`69`), `slsqp_polish` (`107`), `main` (`142`) |
-| `scripts/run_in_shared_cgroup.sh` (`404`) | Locked cgroup wrapper (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, `10h` watchdog) | `BASELINE_PRIOR_CPU_SECONDS` (`123`) |
+| `scripts/run_in_shared_cgroup.sh` (`404`) | Linux locked cgroup wrapper (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, `10h` watchdog) | `BASELINE_PRIOR_CPU_SECONDS` (`123`) |
+| `scripts/stage0_ledger.py`, `results/stage0_cpu_ledger.json`, `docs/COMPUTE_ACCOUNTING.md`, `tests/test_stage0_accounting.py` | Platform-independent Stage 0 CPU ledger, reconciliation/reporting/preflight CLI, accounting specification, and test suite | Authoritative project-wide ledger (`schema_version: 1`) |
 | `docs/M1_PROVENANCE.md`, `M1_STAGE0_AUDIT.md`, `M3_VERIFICATION.md`, `M4_VERIFICATION.md` | Verification reports for M1, M3, M4 | — |
-| `.github/workflows/lean-verification.yml`, `scripts/verify_lean_ci.sh`, `scripts/check_lean_hygiene.py`, `scripts/run_measured.py`, `docs/CI.md` | Independent GitHub Actions Lean verification CI, shared local/CI verification & hygiene scripts, and CI operations guide | Required check: `Lean Verification` |
+| `.github/workflows/lean-verification.yml`, `scripts/verify_lean_ci.sh`, `scripts/check_lean_hygiene.py`, `scripts/run_measured.py`, `docs/CI.md` | Independent GitHub Actions Lean verification CI, shared local/CI measurement & hygiene scripts, and CI operations guide | Required check: `Lean Verification` |
 
 ---
 
@@ -312,9 +319,11 @@ theorem tammes17_m5_integrated_completeness :
 
 ## 7. Cumulative CPU Consumption & Shared-Cgroup Telemetry
 
-Locked slice: `app-tammes17research.slice` (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, watchdog cap `35400.0 s` `< 10.0 CPU-h = 36000 s`).
+> **Authoritative Project-Wide Stage 0 Ledger**: `results/stage0_cpu_ledger.json` (managed via `scripts/stage0_ledger.py` and documented in `docs/COMPUTE_ACCOUNTING.md`) reconciles Linux, macOS, and separate GitHub Actions CI records without requiring access to the Linux host's `outputs/raw/stage0_cpu_ledger.json`. The historical Linux shared-cgroup telemetry and macOS `/usr/bin/time -l` logs below are preserved verbatim as provenance.
 
-- **Authoritative Stage 0 Cumulative Ledger** (`outputs/raw/stage0_cpu_ledger.json`, Linux host; last reported cumulative total prior to `hullTriMap_rot_transitive` / `hullTriMap_vertex_angle_sum_eq_two_pi`: `5092.570875 s`; baseline snapshot below is through `113` tracked runs as of `2026-12-08T05:15:54Z`; note: `hullTriMap_rot_transitive` and `hullTriMap_vertex_angle_sum_eq_two_pi` were built and axiom-audited on macOS without `systemd` cgroup or modifying the Linux CPU ledger):
+Locked Linux slice: `app-tammes17research.slice` (`MemoryMax=8G`, `MemorySwapMax=0`, `CPUQuota=400%`, watchdog cap `35400.0 s` `< 10.0 CPU-h = 36000 s`).
+
+- **Historical Linux Stage 0 Cumulative Ledger** (`outputs/raw/stage0_cpu_ledger.json`, Linux host; last reported cumulative total prior to `hullTriMap_rot_transitive` / `hullTriMap_vertex_angle_sum_eq_two_pi`: `5092.570875 s`; baseline snapshot below is through `113` tracked runs as of `2026-12-08T05:15:54Z`; note: `hullTriMap_rot_transitive` and `hullTriMap_vertex_angle_sum_eq_two_pi` were built and axiom-audited on macOS without `systemd` cgroup or modifying the Linux CPU ledger):
   - `BASELINE_PRIOR_CPU_SECONDS` (pre-ledger M1 Stage 0 + hardening regression): `907.120000 s` (`0.251978 h`)
   - Tracked ledger delta (`113` runs): `3682.227602 s` (`1.022841 h`)
   - **Total Cumulative Stage 0 CPU (handoff snapshot)**: **`4589.347602 s` (`1.274818778 CPU-h`)**
