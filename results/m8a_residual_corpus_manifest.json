@@ -1,0 +1,84 @@
+{
+  "corpus_version": "m8a_residual_corpus_v4",
+  "target_stratum": "n=17, rattler-free, M7c-verified-unresolved general residuals",
+  "sources": {
+    "n17_unseen_holdout_m7c": {
+      "source_pc": "build/m7c_residual_corpus_v3/n17_unseen_holdout_m7c_m7b_residuals.pc",
+      "source_certs": "build/m7c_repaired_certs/n17_unseen_holdout_m7c_certs.jsonl",
+      "total_m7c_unresolved": 1956,
+      "edge_count_histogram": {
+        "26": 3,
+        "27": 35,
+        "28": 274,
+        "29": 614,
+        "30": 643,
+        "31": 294,
+        "32": 84,
+        "33": 9
+      }
+    },
+    "n17_unseen_holdout_m7b": {
+      "source_pc": "build/m7c_residual_corpus_v3/n17_unseen_holdout_m7b_m7b_residuals.pc",
+      "source_certs": "build/m7c_repaired_certs/n17_unseen_holdout_m7b_certs.jsonl",
+      "total_m7c_unresolved": 1452,
+      "edge_count_histogram": {
+        "26": 2,
+        "27": 43,
+        "28": 194,
+        "29": 429,
+        "30": 476,
+        "31": 241,
+        "32": 61,
+        "33": 6
+      }
+    }
+  },
+  "splits": {
+    "dev_ablation": {
+      "path": "build/m8a_corpus_v4/n17_m7c_unresolved_dev_300.pc",
+      "sha256": "64540a9a4253e59de7bfd688b14f67321a4d1ee6c6ab178bf88919986760dc4e",
+      "count": 300,
+      "source": "n17_unseen_holdout_m7c[0:dev_n]",
+      "edge_count_histogram": {
+        "27": 3,
+        "28": 38,
+        "29": 81,
+        "30": 110,
+        "31": 47,
+        "32": 19,
+        "33": 2
+      }
+    },
+    "unseen_holdout_m7c": {
+      "path": "build/m8a_corpus_v4/n17_m7c_unresolved_holdout_m7c_500.pc",
+      "sha256": "c9c166cd322543001cb657cc92cd3995365192b5ebabcaf6055e03503967af1c",
+      "count": 500,
+      "source": "n17_unseen_holdout_m7c[dev_n:dev_n+holdout_n] (strictly disjoint from dev)",
+      "edge_count_histogram": {
+        "27": 9,
+        "28": 74,
+        "29": 143,
+        "30": 166,
+        "31": 85,
+        "32": 20,
+        "33": 3
+      }
+    },
+    "unseen_holdout_m7b": {
+      "path": "build/m8a_corpus_v4/n17_m7c_unresolved_holdout_m7b_500.pc",
+      "sha256": "c836979d3a83246c1fcfe9ec539a56f21755c1d105b6728ea757abeeace09a19",
+      "count": 500,
+      "source": "n17_unseen_holdout_m7b[0:holdout_n] (independent holdout family)",
+      "edge_count_histogram": {
+        "26": 1,
+        "27": 15,
+        "28": 66,
+        "29": 149,
+        "30": 161,
+        "31": 83,
+        "32": 23,
+        "33": 2
+      }
+    }
+  }
+}
