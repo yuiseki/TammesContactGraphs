@@ -1,0 +1,582 @@
+{
+  "schema_version": "m7c-cert-verification-manifest-v1",
+  "generated_utc": "2026-12-12T07:28:12.063875+00:00",
+  "binaries": {
+    "producer": {
+      "path": "build/m7c_contraction_solver",
+      "sha256": "c7ab5b05b737045aeee4f9799fb93356a69346ab6cfa3ca8400b3d0081fb1b6a",
+      "source": "scripts/m7c_contraction_solver.c"
+    },
+    "verifier": {
+      "path": "build/verify_m2_strict_mpfr",
+      "sha256": "41dc622d8fbfa9c502cafaefbd121506152f48faed35a66527cb5f8e14a25bdf",
+      "source": "scripts/verify_m2_strict_mpfr.c",
+      "verifier_version": "m2-strict-mpfr-v4.1"
+    }
+  },
+  "holdout_verification_summary": {
+    "sampling_removed": true,
+    "max_certs_limit": null,
+    "total_producer_closed": 4034,
+    "total_independently_verified_closed": 4034,
+    "total_verification_failed": 0,
+    "total_not_verified": 0,
+    "all_integrity_checks_passed": true
+  },
+  "holdout_corpora": {
+    "n16_unseen_holdout_m7c": {
+      "corpus_name": "n16_unseen_holdout_m7c",
+      "evaluation_role": "fresh_unseen_holdout",
+      "n": 16,
+      "shards": "50,150,250,350,450,550,650,750,850,950/1000",
+      "input_pc_path": "build/m7c_residual_corpus_v3/n16_unseen_holdout_m7c_m7b_residuals.pc",
+      "input_pc_sha256": "444eeee8e629f0d50c588a88220475f8c0c6ac80242867a7e7f37b8d7c8a1911",
+      "input_graph_count": 4478,
+      "cert_file_path": "build/m7c_repaired_certs/n16_unseen_holdout_m7c_certs.jsonl",
+      "cert_file_sha256": "af152bdeabf9ad5f1874befe896e089e51965c72505ca8e380e5a28799ae1bec",
+      "cert_file_bytes": 3865496,
+      "git_tracked_cert": false,
+      "generator_command": "./build/m7c_contraction_solver --poly-flags 511 --max-bnb-nodes 8192 --max-depth 26 --max-graph-ms 100 --certs-out build/m7c_repaired_certs/n16_unseen_holdout_m7c_certs.jsonl < build/m7c_residual_corpus_v3/n16_unseen_holdout_m7c_m7b_residuals.pc",
+      "verifier_command": "./build/verify_m2_strict_mpfr build/m7c_repaired_certs/n16_unseen_holdout_m7c_certs.jsonl",
+      "verifier_version": "m2-strict-mpfr-v4.1",
+      "verifier_exit_code": 0,
+      "budget": {
+        "max_graph_ms": 100,
+        "max_bnb_nodes": 8192,
+        "max_depth": 26,
+        "poly_flags": 511
+      },
+      "closure_status": {
+        "total_input": 4478,
+        "producer_closed": 1700,
+        "independently_verified_closed": 1700,
+        "verification_failed": 0,
+        "not_verified": 0,
+        "unresolved": 2778,
+        "error": 0,
+        "producer_closure_rate": 0.3796337650736936,
+        "independently_verified_closure_rate": 0.3796337650736936
+      },
+      "integrity_audit": {
+        "integrity_ok": true,
+        "cert_line_count": 1700,
+        "json_parse_errors": 0,
+        "unique_pc_hex_count": 1700,
+        "duplicate_pc_hex_count": 0,
+        "duplicate_pc_hex_samples": [],
+        "mismatched_pc_hex_count": 0,
+        "mismatched_pc_hex_samples": [],
+        "stage_counts": {
+          "S3_rigid_3d_ia": 511,
+          "S3_tree_3d_ia": 1189
+        },
+        "tree_node_counts": {
+          "G": 19093,
+          "F": 3257,
+          "A": 13277,
+          "U": 10450,
+          "E": 18094,
+          "H": 6055,
+          "B": 118,
+          "K": 117,
+          "L": 5408,
+          "R": 1332
+        },
+        "certs_containing_node_type": {
+          "G": 1239,
+          "F": 575,
+          "U": 1012,
+          "A": 1174,
+          "E": 1662,
+          "H": 365,
+          "B": 118,
+          "K": 53,
+          "L": 276,
+          "R": 137
+        }
+      },
+      "producer_result": {
+        "certified_closed_note": "producer self-reported closure count before independent MPFR verification",
+        "stages": {
+          "S0_rattler_cap": 0,
+          "S1_angle_lp": 0,
+          "S2_interval_prop": 0,
+          "S3_rigid_3d_ia": 511,
+          "S3_tree_3d_ia": 1189,
+          "S3_danzer_ball_tree": 0
+        },
+        "contraction_stats": {
+          "total_bnb_nodes": 3087808,
+          "total_lp_leaves": 3587,
+          "total_lp_obbt_nodes": 118,
+          "total_gram_nodes": 19110,
+          "total_krawczyk_nodes": 117,
+          "total_contract_empty_leaves": 18126,
+          "total_danzer_leaves": 0
+        },
+        "timing_ms": {
+          "mean": 66.7704,
+          "median": 100.227,
+          "p95": 101.917,
+          "max": 109.184
+        },
+        "cpu_sec": 298.567009,
+        "wall_sec": 299.0408
+      },
+      "independent_mpfr_verification": {
+        "verifier": "strict_mpfr_128bit_and_exact_gmp_mpq",
+        "verifier_version": "m2-strict-mpfr-v4.1",
+        "total_checked": 1700,
+        "passed": 1700,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "total_verify_ms": 611176.226,
+        "mean_ms_per_cert": 359.5154,
+        "by_stage": {
+          "S3_rigid_3d_ia": {
+            "total": 511,
+            "passed": 511,
+            "failed": 0,
+            "time_ms": 5696.298,
+            "mean_ms": 11.1474
+          },
+          "S3_tree_3d_ia": {
+            "total": 1189,
+            "passed": 1189,
+            "failed": 0,
+            "time_ms": 605473.594,
+            "mean_ms": 509.2293
+          }
+        },
+        "failures": [],
+        "wall_sec": 611.1866
+      }
+    },
+    "n17_unseen_holdout_m7c": {
+      "corpus_name": "n17_unseen_holdout_m7c",
+      "evaluation_role": "fresh_unseen_holdout",
+      "n": 17,
+      "shards": "375,1375,2375,3375,4375,5375,6375,7375,8375,9375/10000",
+      "input_pc_path": "build/m7c_residual_corpus_v3/n17_unseen_holdout_m7c_m7b_residuals.pc",
+      "input_pc_sha256": "006b0ee0335f301abad9d8060f99947c6e2d856924b80f0270d49ba5fd7b81e8",
+      "input_graph_count": 3202,
+      "cert_file_path": "build/m7c_repaired_certs/n17_unseen_holdout_m7c_certs.jsonl",
+      "cert_file_sha256": "792b67d75fe2a6c6320503adc53080d95ce82fc8be4d956c020b252ae7137c29",
+      "cert_file_bytes": 3838460,
+      "git_tracked_cert": false,
+      "generator_command": "./build/m7c_contraction_solver --poly-flags 511 --max-bnb-nodes 8192 --max-depth 26 --max-graph-ms 100 --certs-out build/m7c_repaired_certs/n17_unseen_holdout_m7c_certs.jsonl < build/m7c_residual_corpus_v3/n17_unseen_holdout_m7c_m7b_residuals.pc",
+      "verifier_command": "./build/verify_m2_strict_mpfr build/m7c_repaired_certs/n17_unseen_holdout_m7c_certs.jsonl",
+      "verifier_version": "m2-strict-mpfr-v4.1",
+      "verifier_exit_code": 0,
+      "budget": {
+        "max_graph_ms": 100,
+        "max_bnb_nodes": 8192,
+        "max_depth": 26,
+        "poly_flags": 511
+      },
+      "closure_status": {
+        "total_input": 3202,
+        "producer_closed": 1246,
+        "independently_verified_closed": 1246,
+        "verification_failed": 0,
+        "not_verified": 0,
+        "unresolved": 1956,
+        "error": 0,
+        "producer_closure_rate": 0.3891317926296065,
+        "independently_verified_closure_rate": 0.3891317926296065
+      },
+      "integrity_audit": {
+        "integrity_ok": true,
+        "cert_line_count": 1246,
+        "json_parse_errors": 0,
+        "unique_pc_hex_count": 1246,
+        "duplicate_pc_hex_count": 0,
+        "duplicate_pc_hex_samples": [],
+        "mismatched_pc_hex_count": 0,
+        "mismatched_pc_hex_samples": [],
+        "stage_counts": {
+          "S3_rigid_3d_ia": 369,
+          "S3_tree_3d_ia": 877
+        },
+        "tree_node_counts": {
+          "E": 12374,
+          "G": 14382,
+          "A": 11098,
+          "U": 6970,
+          "F": 4243,
+          "H": 3959,
+          "L": 3502,
+          "B": 103,
+          "R": 805,
+          "K": 142
+        },
+        "certs_containing_node_type": {
+          "E": 1206,
+          "A": 866,
+          "G": 903,
+          "U": 706,
+          "F": 518,
+          "H": 312,
+          "L": 260,
+          "R": 106,
+          "B": 103,
+          "K": 61
+        }
+      },
+      "producer_result": {
+        "certified_closed_note": "producer self-reported closure count before independent MPFR verification",
+        "stages": {
+          "S0_rattler_cap": 0,
+          "S1_angle_lp": 0,
+          "S2_interval_prop": 0,
+          "S3_rigid_3d_ia": 369,
+          "S3_tree_3d_ia": 877,
+          "S3_danzer_ball_tree": 0
+        },
+        "contraction_stats": {
+          "total_bnb_nodes": 1818251,
+          "total_lp_leaves": 4919,
+          "total_lp_obbt_nodes": 103,
+          "total_gram_nodes": 14389,
+          "total_krawczyk_nodes": 142,
+          "total_contract_empty_leaves": 12386,
+          "total_danzer_leaves": 0
+        },
+        "timing_ms": {
+          "mean": 68.0234,
+          "median": 100.3095,
+          "p95": 102.0879,
+          "max": 106.881
+        },
+        "cpu_sec": 217.531192,
+        "wall_sec": 217.8404
+      },
+      "independent_mpfr_verification": {
+        "verifier": "strict_mpfr_128bit_and_exact_gmp_mpq",
+        "verifier_version": "m2-strict-mpfr-v4.1",
+        "total_checked": 1246,
+        "passed": 1246,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "total_verify_ms": 472878.224,
+        "mean_ms_per_cert": 379.517,
+        "by_stage": {
+          "S3_rigid_3d_ia": {
+            "total": 369,
+            "passed": 369,
+            "failed": 0,
+            "time_ms": 4100.249,
+            "mean_ms": 11.1118
+          },
+          "S3_tree_3d_ia": {
+            "total": 877,
+            "passed": 877,
+            "failed": 0,
+            "time_ms": 468772.851,
+            "mean_ms": 534.5186
+          }
+        },
+        "failures": [],
+        "wall_sec": 472.8832
+      }
+    },
+    "n17_unseen_holdout_m7b": {
+      "corpus_name": "n17_unseen_holdout_m7b",
+      "evaluation_role": "retrospective_m7b_benchmark",
+      "n": 17,
+      "shards": "125,1125,2125,3125,4125,5125,6125,7125,8125,9125/10000",
+      "input_pc_path": "build/m7c_residual_corpus_v3/n17_unseen_holdout_m7b_m7b_residuals.pc",
+      "input_pc_sha256": "e36d0ef121c3d2f5ada2127b560f8d5116f687b8b2393e928c56d2cb973ab7a7",
+      "input_graph_count": 2540,
+      "cert_file_path": "build/m7c_repaired_certs/n17_unseen_holdout_m7b_certs.jsonl",
+      "cert_file_sha256": "93602ec0559c1cea1c23f9258133e89fe5c4ea9072d379bf16f2e492bfaa1e6c",
+      "cert_file_bytes": 3253140,
+      "git_tracked_cert": false,
+      "generator_command": "./build/m7c_contraction_solver --poly-flags 511 --max-bnb-nodes 8192 --max-depth 26 --max-graph-ms 100 --certs-out build/m7c_repaired_certs/n17_unseen_holdout_m7b_certs.jsonl < build/m7c_residual_corpus_v3/n17_unseen_holdout_m7b_m7b_residuals.pc",
+      "verifier_command": "./build/verify_m2_strict_mpfr build/m7c_repaired_certs/n17_unseen_holdout_m7b_certs.jsonl",
+      "verifier_version": "m2-strict-mpfr-v4.1",
+      "verifier_exit_code": 0,
+      "budget": {
+        "max_graph_ms": 100,
+        "max_bnb_nodes": 8192,
+        "max_depth": 26,
+        "poly_flags": 511
+      },
+      "closure_status": {
+        "total_input": 2540,
+        "producer_closed": 1088,
+        "independently_verified_closed": 1088,
+        "verification_failed": 0,
+        "not_verified": 0,
+        "unresolved": 1452,
+        "error": 0,
+        "producer_closure_rate": 0.4283464566929134,
+        "independently_verified_closure_rate": 0.4283464566929134
+      },
+      "integrity_audit": {
+        "integrity_ok": true,
+        "cert_line_count": 1088,
+        "json_parse_errors": 0,
+        "unique_pc_hex_count": 1088,
+        "duplicate_pc_hex_count": 0,
+        "duplicate_pc_hex_samples": [],
+        "mismatched_pc_hex_count": 0,
+        "mismatched_pc_hex_samples": [],
+        "stage_counts": {
+          "S3_tree_3d_ia": 737,
+          "S3_rigid_3d_ia": 351
+        },
+        "tree_node_counts": {
+          "G": 11206,
+          "A": 9021,
+          "U": 5275,
+          "F": 3906,
+          "E": 9767,
+          "H": 3886,
+          "R": 720,
+          "L": 2431,
+          "B": 72,
+          "K": 99
+        },
+        "certs_containing_node_type": {
+          "A": 726,
+          "G": 782,
+          "E": 1028,
+          "U": 546,
+          "F": 405,
+          "H": 248,
+          "R": 82,
+          "L": 181,
+          "B": 72,
+          "K": 55
+        }
+      },
+      "producer_result": {
+        "certified_closed_note": "producer self-reported closure count before independent MPFR verification",
+        "stages": {
+          "S0_rattler_cap": 0,
+          "S1_angle_lp": 0,
+          "S2_interval_prop": 0,
+          "S3_rigid_3d_ia": 351,
+          "S3_tree_3d_ia": 737,
+          "S3_danzer_ball_tree": 0
+        },
+        "contraction_stats": {
+          "total_bnb_nodes": 1379676,
+          "total_lp_leaves": 4213,
+          "total_lp_obbt_nodes": 72,
+          "total_gram_nodes": 11207,
+          "total_krawczyk_nodes": 99,
+          "total_contract_empty_leaves": 9773,
+          "total_danzer_leaves": 0
+        },
+        "timing_ms": {
+          "mean": 63.8874,
+          "median": 100.2455,
+          "p95": 102.0334,
+          "max": 108.569
+        },
+        "cpu_sec": 162.066822,
+        "wall_sec": 162.294
+      },
+      "independent_mpfr_verification": {
+        "verifier": "strict_mpfr_128bit_and_exact_gmp_mpq",
+        "verifier_version": "m2-strict-mpfr-v4.1",
+        "total_checked": 1088,
+        "passed": 1088,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "total_verify_ms": 377920.621,
+        "mean_ms_per_cert": 347.3535,
+        "by_stage": {
+          "S3_rigid_3d_ia": {
+            "total": 351,
+            "passed": 351,
+            "failed": 0,
+            "time_ms": 4568.625,
+            "mean_ms": 13.016
+          },
+          "S3_tree_3d_ia": {
+            "total": 737,
+            "passed": 737,
+            "failed": 0,
+            "time_ms": 373347.97,
+            "mean_ms": 506.578
+          }
+        },
+        "failures": [],
+        "wall_sec": 377.9284
+      }
+    }
+  },
+  "danzer_boundary_verification": {
+    "danzer_corpus_path": "build/danzer_36_convex.pc",
+    "danzer_corpus_sha256": "c6a4fcd30178eb0edaa0211463c6eb64ad83a145b47111541ee69146c5fd3a4f",
+    "total_convex_e2_classes": 40,
+    "closed_boundary_classes": [
+      {
+        "class_idx": 0,
+        "edge_count": 34,
+        "closure_meaning": "boundary_no_strict_improvement_over_uD (distinct from ordinary infeasibility)",
+        "pc_hex": "1104020305000806010001060900080107000701090003020a0e0b000d0f0c0405000c0a02040005030b0d00100e06080009060e11000f100807000709110f00110b060a10000d11100c07000f0e0a0c000d0b0e0f00",
+        "input_pc_sha256": "86524203f6c0f17dd075dec9c35ddfa3d06c60c19c4a9d21598b5006cf14ad84",
+        "cert_file_path": "build/m7c_repaired_certs/danzer_class_0_e34_cert.jsonl",
+        "cert_file_sha256": "402bfed847ea14024f8172069b731e91dad63dad9a34753161f7cb571ec86f4f",
+        "cert_file_bytes": 1271503,
+        "reproduction_command": "./build/m7c_contraction_solver --poly-flags 511 --danzer-ball --max-bnb-nodes 32768 --max-depth 44 --max-graph-ms 10000 --certs-out build/m7c_repaired_certs/danzer_class_0_e34_cert.jsonl < build/m7c_repaired_certs/danzer_class_0_e34.pc",
+        "verifier_command": "./build/verify_m2_strict_mpfr build/m7c_repaired_certs/danzer_class_0_e34_cert.jsonl",
+        "verifier_exit_code": 0,
+        "producer_closed": 1,
+        "independently_verified_boundary_closed": 1,
+        "verification_failed": 0,
+        "producer_cpu_sec": 2.337347,
+        "producer_wall_sec": 2.358,
+        "verifier_ms": 22394.227,
+        "verifier_wall_sec": 22.4046,
+        "integrity_audit": {
+          "cert_line_count": 1,
+          "json_parse_errors": 0,
+          "unique_pc_hex_count": 1,
+          "duplicate_pc_hex_count": 0,
+          "duplicate_pc_hex_samples": [],
+          "mismatched_pc_hex_count": 0,
+          "mismatched_pc_hex_samples": [],
+          "stage_counts": {
+            "S3_danzer_ball_tree": 1
+          },
+          "tree_node_counts": {
+            "B": 1,
+            "A": 4859,
+            "F": 2502,
+            "U": 3247,
+            "H": 4951,
+            "L": 5601,
+            "E": 3,
+            "K": 6,
+            "D": 1
+          },
+          "certs_containing_node_type": {
+            "A": 1,
+            "E": 1,
+            "U": 1,
+            "B": 1,
+            "F": 1,
+            "L": 1,
+            "H": 1,
+            "K": 1,
+            "D": 1
+          }
+        },
+        "independent_mpfr_verification": {
+          "verifier": "strict_mpfr_128bit_and_exact_gmp_mpq",
+          "verifier_version": "m2-strict-mpfr-v4.1",
+          "total_checked": 1,
+          "passed": 1,
+          "failed": 0,
+          "pass_rate": 1.0,
+          "total_verify_ms": 22394.227,
+          "mean_ms_per_cert": 22394.227,
+          "by_stage": {
+            "S3_danzer_ball_tree": {
+              "total": 1,
+              "passed": 1,
+              "failed": 0,
+              "time_ms": 22393.904,
+              "mean_ms": 22393.904
+            }
+          },
+          "failures": []
+        }
+      },
+      {
+        "class_idx": 1,
+        "edge_count": 33,
+        "closure_meaning": "boundary_no_strict_improvement_over_uD (distinct from ordinary infeasibility)",
+        "pc_hex": "1104020305000806010001060900080107000701090003020a0e0b000d0c0405000c0a02040005030b0d00100e06080009060e11000f100807000709110f00110b060a10000d11100c000f0e0a0c000d0b0e0f00",
+        "input_pc_sha256": "c420f098c0d86d0ddfc710726db16a156ebf974a6f61b2a76c2f9c197c4824fe",
+        "cert_file_path": "build/m7c_repaired_certs/danzer_class_1_e33_cert.jsonl",
+        "cert_file_sha256": "a18de2cd8b6f9d8e992dbbe1826ef2e2fa14d7e8324123b9d587e33d4662d6f7",
+        "cert_file_bytes": 1787338,
+        "reproduction_command": "./build/m7c_contraction_solver --poly-flags 511 --danzer-ball --max-bnb-nodes 32768 --max-depth 44 --max-graph-ms 10000 --certs-out build/m7c_repaired_certs/danzer_class_1_e33_cert.jsonl < build/m7c_repaired_certs/danzer_class_1_e33.pc",
+        "verifier_command": "./build/verify_m2_strict_mpfr build/m7c_repaired_certs/danzer_class_1_e33_cert.jsonl",
+        "verifier_exit_code": 0,
+        "producer_closed": 1,
+        "independently_verified_boundary_closed": 1,
+        "verification_failed": 0,
+        "producer_cpu_sec": 3.374931,
+        "producer_wall_sec": 3.3916,
+        "verifier_ms": 35597.294,
+        "verifier_wall_sec": 35.6199,
+        "integrity_audit": {
+          "cert_line_count": 1,
+          "json_parse_errors": 0,
+          "unique_pc_hex_count": 1,
+          "duplicate_pc_hex_count": 0,
+          "duplicate_pc_hex_samples": [],
+          "mismatched_pc_hex_count": 0,
+          "mismatched_pc_hex_samples": [],
+          "stage_counts": {
+            "S3_danzer_ball_tree": 1
+          },
+          "tree_node_counts": {
+            "B": 1,
+            "A": 7687,
+            "U": 3920,
+            "L": 7973,
+            "F": 3630,
+            "H": 7384,
+            "E": 4,
+            "K": 6,
+            "D": 1
+          },
+          "certs_containing_node_type": {
+            "A": 1,
+            "E": 1,
+            "U": 1,
+            "B": 1,
+            "F": 1,
+            "L": 1,
+            "H": 1,
+            "K": 1,
+            "D": 1
+          }
+        },
+        "independent_mpfr_verification": {
+          "verifier": "strict_mpfr_128bit_and_exact_gmp_mpq",
+          "verifier_version": "m2-strict-mpfr-v4.1",
+          "total_checked": 1,
+          "passed": 1,
+          "failed": 0,
+          "pass_rate": 1.0,
+          "total_verify_ms": 35597.294,
+          "mean_ms_per_cert": 35597.294,
+          "by_stage": {
+            "S3_danzer_ball_tree": {
+              "total": 1,
+              "passed": 1,
+              "failed": 0,
+              "time_ms": 35596.809,
+              "mean_ms": 35596.809
+            }
+          },
+          "failures": []
+        }
+      }
+    ],
+    "committed_fixture_danzer_34": {
+      "path": "tests/fixtures/danzer_34_ball_cert.jsonl",
+      "sha256": "402bfed847ea14024f8172069b731e91dad63dad9a34753161f7cb571ec86f4f",
+      "verifier_exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "verifier_ms": 22623.313
+    }
+  },
+  "compute_accounting": {
+    "total_generator_cpu_sec": 683.877,
+    "total_verifier_sec": 1519.967,
+    "total_cpu_sec_estimate": 2203.844,
+    "total_cpu_hours_estimate": 0.61218,
+    "wall_sec": 996.8
+  }
+}

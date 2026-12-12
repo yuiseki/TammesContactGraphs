@@ -24,6 +24,7 @@ jobs:
           cc -O3 -Wall -Wextra scripts/independent_class_filter_m6_fast.c -o build/independent_class_filter_m6_fast
           cc -O3 -ffp-contract=off -fno-fast-math -Wall -Wextra scripts/m2_geometric_refuter_v2.c -o build/m2_geometric_refuter_v2 -lm
           cc -O3 -ffp-contract=off -fno-fast-math -Wall -Wextra scripts/m7b_residual_solver.c -o build/m7b_residual_solver -lm
+          cc -O3 -ffp-contract=off -fno-fast-math -Wall -Wextra scripts/m7c_contraction_solver.c -o build/m7c_contraction_solver -lm
           cc -O2 -ffp-contract=off -fno-fast-math -Wall -Wextra scripts/verify_m2_strict_mpfr.c -o build/verify_m2_strict_mpfr -lmpfr -lgmp -lm
 
       - name: Run 128-bit MPFR mathematical lemma self-checks
@@ -38,7 +39,7 @@ jobs:
         run: |
           python3 scripts/classify_danzer_subgraphs.py
 
-      - name: Run Python M7b soundness and closure regression tests
+      - name: Run Python M7b and M7c soundness, closure, and projection invariant tests
         run: |
-          python3 -m unittest tests/test_m7b_closure.py -v
+          python3 -m unittest tests/test_m7b_closure.py tests/test_m7c_contraction.py tests/test_m7c_projection_invariants.py -v
           python3 scripts/stage0_ledger.py validate --ledger results/stage0_cpu_ledger.json

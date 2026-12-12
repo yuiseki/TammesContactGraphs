@@ -6,12 +6,19 @@ from __future__ import annotations
 import json
 import math
 import subprocess
+import sys
 import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from check_lean_hygiene import check_file as check_lean_hygiene_file  # noqa: E402
+
 BUILD_DIR = REPO_ROOT / "build"
 M2_BIN = BUILD_DIR / "m2_geometric_refuter_v2"
 VERIFIER_BIN = BUILD_DIR / "verify_m2_strict_mpfr"
@@ -22,11 +29,12 @@ DANZER17_PC_HEX = (
     "0d0f0c0405000c0a02040005030b0d00100e06080009060e11000f10"
     "0807000709110f00110b060a10000d11100c07000f0e0a0c000d0b0e0f00"
 )
-# 31-edge spanning subgraph of Danzer N=17 from n17_holdout shard=8500 idx=5603
+# Canonical 31-edge spanning subgraph of Danzer N=17 from n17_holdout shard=8500 idx=5603
+# (verified in results/m7a_residual_corpus_manifest.json: n=17, e=31, faces={3:4,4:10,5:2})
 DANZER17_SUBGRAPH31_PC_HEX = (
-    "110203040500010607030001020809040001030a050001040b00020c"
-    "0d070002060e080003070f09000308100a000409100b00050a110006"
-    "0d0e00060c1100070c0f00080e1000090f0a000b0d00"
+    "1102030405000106070001070800010809000109060002050a0b00"
+    "020b0c0d0300030d0e0400040e0f0a050006090f00061007000710"
+    "110d00070c110800080f0900090e11100a000b0f0c000c0f0d00"
 )
 
 
@@ -163,11 +171,10 @@ class TestM7aSoundness(unittest.TestCase):
             self.assertEqual(bad_res["passed"], 0)
 
     def test_lean_m7_hygiene(self) -> None:
-        """Verify M7SoundnessLemmas.lean and AxiomsM7a.lean contain zero sorry/axiom/native_decide."""
+        """Verify M7SoundnessLemmas.lean and AxiomsM7a.lean pass formal comment-aware Lean hygiene."""
         for rel in ("TammesContactGraphs/GlobalOpt/M7SoundnessLemmas.lean", "scripts/AxiomsM7a.lean"):
-            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-            for forbidden in ("sorry", "admit", "native_decide", "axiom "):
-                self.assertNotIn(forbidden, text, f"Forbidden token {forbidden!r} found in {rel}")
+            violations = check_lean_hygiene_file(REPO_ROOT / rel)
+            self.assertEqual(violations, [], f"Lean hygiene violations in {rel}: {violations}")
 
 
 if __name__ == "__main__":

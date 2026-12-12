@@ -97,6 +97,26 @@ static void miv_inter(MIval *out, const MIval *a, const MIval *b) {
     mpfr_min(out->hi, a->hi, b->hi, MPFR_RNDU);
 }
 
+static void miv_hull(MIval *out, const MIval *a, const MIval *b) {
+    if (!miv_finite(a) || !miv_finite(b)) {
+        mpfr_set_nan(out->lo);
+        mpfr_set_nan(out->hi);
+        return;
+    }
+    mpfr_min(out->lo, a->lo, b->lo, MPFR_RNDD);
+    mpfr_max(out->hi, a->hi, b->hi, MPFR_RNDU);
+}
+
+static void miv_neg(MIval *out, const MIval *a) {
+    mpfr_t tlo, thi;
+    mpfr_init2(tlo, PREC); mpfr_init2(thi, PREC);
+    mpfr_neg(tlo, a->hi, MPFR_RNDD);
+    mpfr_neg(thi, a->lo, MPFR_RNDU);
+    mpfr_set(out->lo, tlo, MPFR_RNDD);
+    mpfr_set(out->hi, thi, MPFR_RNDU);
+    mpfr_clear(tlo); mpfr_clear(thi);
+}
+
 static void miv_add(MIval *out, const MIval *a, const MIval *b) {
     mpfr_add(out->lo, a->lo, b->lo, MPFR_RNDD);
     mpfr_add(out->hi, a->hi, b->hi, MPFR_RNDU);
@@ -1347,6 +1367,8 @@ typedef struct {
     int face_var_idx[MAXF][8];
     int v_inc_count[MAXN];
     int v_inc_var[MAXN][MAXDEG];
+    int v_inc_face[MAXN][MAXDEG];
+    int v_inc_fpos[MAXN][MAXDEG];
     int v_tri_count[MAXN];
     int face_min_rattlers[MAXF];
 } Graph;
@@ -1440,6 +1462,8 @@ static int decode_pc_hex(const char *hex, Graph *g) {
             int k = g->v_inc_count[v]++;
             if (k >= MAXDEG) return 0;
             g->v_inc_var[v][k] = g->face_var_idx[fid][t];
+            g->v_inc_face[v][k] = fid;
+            g->v_inc_fpos[v][k] = t;
             if (L == 3) g->v_tri_count[v]++;
         }
     }
@@ -2351,8 +2375,26 @@ done:
     return rc;
 }
 
+#define MAX_AD_DIM 6
+#define MAX_TAPE_STEPS 64
+enum {
+    PSTEP_TRI = 0,
+    PSTEP_RHOMBUS = 1,
+    PSTEP_HINGE = 2,
+    PSTEP_TWO_CIRCLE = 3
+};
+typedef struct {
+    uint8_t kind, w, a, b, c;
+} PlaceStep;
+typedef struct {
+    PlaceStep tape[MAX_TAPE_STEPS];
+    int tape_len;
+    int used_hinges[MAX_AD_DIM];
+    int n_used_hinges;
+} TapeState;
+
 /* Returns: 1 = still feasible, -1 = CERTIFIED contradiction, 0 = inconclusive */
-static int propagate_3d_mpfr(const Graph *g, const MIval *u_iv, int poly_flags, uint32_t *placed, MVec3 pos[MAXN]) {
+static int propagate_3d_mpfr(const Graph *g, const MIval *u_iv, int poly_flags, uint32_t *placed, MVec3 pos[MAXN], TapeState *ts_opt) {
     int chk = check_placed_3d_mpfr(g, u_iv, *placed, pos);
     if (chk != 1) return chk;
     MVec3 tmp;
@@ -2369,6 +2411,10 @@ static int propagate_3d_mpfr(const Graph *g, const MIval *u_iv, int poly_flags, 
                         if (place_triangle_3d_mpfr(&tmp, u_iv, &pos[a], &pos[b])) {
                             mvec_set(&pos[c], &tmp);
                             *placed |= (1U << c);
+                            if (ts_opt && ts_opt->tape_len < MAX_TAPE_STEPS) {
+                                PlaceStep ps = {PSTEP_TRI, (uint8_t)c, (uint8_t)a, (uint8_t)b, 0};
+                                ts_opt->tape[ts_opt->tape_len++] = ps;
+                            }
                             chk = check_placed_3d_mpfr(g, u_iv, *placed, pos);
                             if (chk != 1) { res = chk; break; }
                             prog = 1;
@@ -2384,6 +2430,10 @@ static int propagate_3d_mpfr(const Graph *g, const MIval *u_iv, int poly_flags, 
                         if (place_rhombus_3d_mpfr(&tmp, &pos[a], &pos[b], &pos[c])) {
                             mvec_set(&pos[e], &tmp);
                             *placed |= (1U << e);
+                            if (ts_opt && ts_opt->tape_len < MAX_TAPE_STEPS) {
+                                PlaceStep ps = {PSTEP_RHOMBUS, (uint8_t)e, (uint8_t)a, (uint8_t)b, (uint8_t)c};
+                                ts_opt->tape[ts_opt->tape_len++] = ps;
+                            }
                             chk = check_placed_3d_mpfr(g, u_iv, *placed, pos);
                             if (chk != 1) { res = chk; break; }
                             prog = 1;
@@ -2472,7 +2522,7 @@ static int verify_s3_v1_mpfr(const Graph *g, const MIval *u_root, int poly_flags
         miv_set(&pos[sb].x, &s_u); miv_set_pt_d(&pos[sb].y, 0.0); miv_set(&pos[sb].z, &u_iv);
         uint32_t placed = (1U << sa) | (1U << sb);
 
-        int p3_rc = propagate_3d_mpfr(g, &u_iv, poly_flags, &placed, pos);
+        int p3_rc = propagate_3d_mpfr(g, &u_iv, poly_flags, &placed, pos, NULL);
         if (p3_rc == -1) { miv_clear(&u_iv); mab_clear(&abox, g->n_vars); continue; }
         if (p3_rc == 0) { verified = 0; miv_clear(&u_iv); mab_clear(&abox, g->n_vars); break; }
 
@@ -2506,7 +2556,7 @@ static int verify_s3_v1_mpfr(const Graph *g, const MIval *u_root, int poly_flags
                     for (int v = 0; v < g->n; ++v) if ((placed >> v) & 1U) mvec_set(&probe_pos[v], &pos[v]);
                     mvec_set(&probe_pos[c_w[i]], &pw);
                     uint32_t pl2 = placed | (1U << c_w[i]);
-                    if (propagate_3d_mpfr(g, &u_iv, poly_flags, &pl2, probe_pos) == -1) {
+                    if (propagate_3d_mpfr(g, &u_iv, poly_flags, &pl2, probe_pos, NULL) == -1) {
                         refuted_here = 1; break;
                     }
                 }
@@ -2520,7 +2570,7 @@ static int verify_s3_v1_mpfr(const Graph *g, const MIval *u_root, int poly_flags
                 if (place_hinge_3d_mpfr(&pw, &u_iv, &pos[c_a[bi]], &pos[c_b[bi]], &abox.var[best_var])) {
                     mvec_set(&pos[c_w[bi]], &pw);
                     placed |= (1U << c_w[bi]);
-                    if (propagate_3d_mpfr(g, &u_iv, poly_flags, &placed, pos) == -1) { refuted_here = 1; break; }
+                    if (propagate_3d_mpfr(g, &u_iv, poly_flags, &placed, pos, NULL) == -1) { refuted_here = 1; break; }
                     continue;
                 }
             }
@@ -2540,11 +2590,11 @@ static int verify_s3_v1_mpfr(const Graph *g, const MIval *u_root, int poly_flags
                     for (int v = 0; v < g->n; ++v) if ((placed >> v) & 1U) mvec_set(&probe_pos[v], &pos[v]);
                     mvec_set(&probe_pos[c_w[i]], &pw_l);
                     uint32_t pl_l = placed | (1U << c_w[i]);
-                    if (propagate_3d_mpfr(g, &u_iv, poly_flags, &pl_l, probe_pos) == -1) {
+                    if (propagate_3d_mpfr(g, &u_iv, poly_flags, &pl_l, probe_pos, NULL) == -1) {
                         for (int v = 0; v < g->n; ++v) if ((placed >> v) & 1U) mvec_set(&probe_pos[v], &pos[v]);
                         mvec_set(&probe_pos[c_w[i]], &pw_r);
                         uint32_t pl_r = placed | (1U << c_w[i]);
-                        if (propagate_3d_mpfr(g, &u_iv, poly_flags, &pl_r, probe_pos) == -1) {
+                        if (propagate_3d_mpfr(g, &u_iv, poly_flags, &pl_r, probe_pos, NULL) == -1) {
                             refuted_here = 1;
                         }
                     }
@@ -2916,9 +2966,940 @@ static int run_verify_danzer_gram(void) {
     return ok ? 0 : 1;
 }
 
-/* ---------------- Track C: Nested JSON Explicit Split-Tree Parser & Zero-Search Verifier ---------------- */
-#define MAX_TREE_NODES 16384
-#define MAX_LP_LEAF_DUALS 32768
+/* ---------------- M7c Track D: 128-bit MPFR Algebraic Gram Matrix Contraction ---------------- */
+static int contract_gram4_pair_mpfr(MIval G[MAXN][MAXN], int p0, int p1, int p2, int p3, int *changed) {
+    const MIval *a = &G[p0][p1], *b = &G[p0][p2], *c = &G[p0][p3], *d = &G[p1][p2], *e = &G[p1][p3];
+    MIval one, two, a2, one_m_a2, b2, c2, d2, e2, bd, abd, two_abd, s1, s2, d012;
+    MIval ce, ace, two_ace, d013, d012_p, d013_p, prod, sq, bc, de, be, cd, num0, t1, t2, r_pos, r_neg;
+    MIval ip, in_iv, nv;
+    miv_init(&one); miv_init(&two); miv_init(&a2); miv_init(&one_m_a2);
+    miv_init(&b2); miv_init(&c2); miv_init(&d2); miv_init(&e2);
+    miv_init(&bd); miv_init(&abd); miv_init(&two_abd); miv_init(&s1); miv_init(&s2); miv_init(&d012);
+    miv_init(&ce); miv_init(&ace); miv_init(&two_ace); miv_init(&d013);
+    miv_init(&d012_p); miv_init(&d013_p); miv_init(&prod); miv_init(&sq);
+    miv_init(&bc); miv_init(&de); miv_init(&be); miv_init(&cd); miv_init(&num0);
+    miv_init(&t1); miv_init(&t2); miv_init(&r_pos); miv_init(&r_neg);
+    miv_init(&ip); miv_init(&in_iv); miv_init(&nv);
+    miv_set_pt_d(&one, 1.0); miv_set_pt_d(&two, 2.0);
+    int res = 1;
+
+    miv_sqr(&a2, a);
+    miv_sub(&one_m_a2, &one, &a2);
+    if (!miv_finite(&one_m_a2) || mpfr_cmp_d(one_m_a2.lo, 1e-8) <= 0) goto cleanup;
+
+    miv_sqr(&b2, b); miv_sqr(&d2, d);
+    miv_mul(&bd, b, d); miv_mul(&abd, a, &bd); miv_mul(&two_abd, &two, &abd);
+    miv_add(&s1, &one, &two_abd);
+    miv_add(&s2, &b2, &d2); miv_add(&s2, &a2, &s2);
+    miv_sub(&d012, &s1, &s2);
+    if (!miv_finite(&d012)) goto cleanup;
+    if (mpfr_sgn(d012.hi) < 0) { res = -1; goto cleanup; }
+
+    miv_sqr(&c2, c); miv_sqr(&e2, e);
+    miv_mul(&ce, c, e); miv_mul(&ace, a, &ce); miv_mul(&two_ace, &two, &ace);
+    miv_add(&s1, &one, &two_ace);
+    miv_add(&s2, &c2, &e2); miv_add(&s2, &a2, &s2);
+    miv_sub(&d013, &s1, &s2);
+    if (!miv_finite(&d013)) goto cleanup;
+    if (mpfr_sgn(d013.hi) < 0) { res = -1; goto cleanup; }
+
+    if (mpfr_sgn(d012.lo) < 0) mpfr_set_ui(d012_p.lo, 0, MPFR_RNDD); else mpfr_set(d012_p.lo, d012.lo, MPFR_RNDD);
+    mpfr_set(d012_p.hi, d012.hi, MPFR_RNDU);
+    if (mpfr_sgn(d013.lo) < 0) mpfr_set_ui(d013_p.lo, 0, MPFR_RNDD); else mpfr_set(d013_p.lo, d013.lo, MPFR_RNDD);
+    mpfr_set(d013_p.hi, d013.hi, MPFR_RNDU);
+    miv_mul(&prod, &d012_p, &d013_p);
+    int sq_rc = miv_sqrt(&sq, &prod);
+    if (sq_rc == -1) { res = -1; goto cleanup; }
+    if (sq_rc != 1) goto cleanup;
+
+    miv_mul(&bc, b, c); miv_mul(&de, d, e); miv_add(&t1, &bc, &de);
+    miv_mul(&be, b, e); miv_mul(&cd, c, d); miv_add(&t2, &be, &cd); miv_mul(&t2, a, &t2);
+    miv_sub(&num0, &t1, &t2);
+    miv_add(&t1, &num0, &sq);
+    miv_sub(&t2, &num0, &sq);
+    if (!miv_div(&r_pos, &t1, &one_m_a2)) goto cleanup;
+    if (!miv_div(&r_neg, &t2, &one_m_a2)) goto cleanup;
+
+    miv_inter(&ip, &G[p2][p3], &r_pos);
+    miv_inter(&in_iv, &G[p2][p3], &r_neg);
+    int ep = miv_empty(&ip), en = miv_empty(&in_iv);
+    if (ep && en) { res = -1; goto cleanup; }
+    if (ep) miv_set(&nv, &in_iv);
+    else if (en) miv_set(&nv, &ip);
+    else miv_hull(&nv, &ip, &in_iv);
+    if (miv_finite(&nv)) {
+        mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+        mpfr_sub(dl, nv.lo, G[p2][p3].lo, MPFR_RNDN);
+        mpfr_sub(dh, G[p2][p3].hi, nv.hi, MPFR_RNDN);
+        if (mpfr_cmp_d(dl, 1e-10) > 0 || mpfr_cmp_d(dh, 1e-10) > 0) *changed = 1;
+        mpfr_clear(dl); mpfr_clear(dh);
+        miv_set(&G[p2][p3], &nv);
+        miv_set(&G[p3][p2], &nv);
+    }
+
+cleanup:
+    miv_clear(&one); miv_clear(&two); miv_clear(&a2); miv_clear(&one_m_a2);
+    miv_clear(&b2); miv_clear(&c2); miv_clear(&d2); miv_clear(&e2);
+    miv_clear(&bd); miv_clear(&abd); miv_clear(&two_abd); miv_clear(&s1); miv_clear(&s2); miv_clear(&d012);
+    miv_clear(&ce); miv_clear(&ace); miv_clear(&two_ace); miv_clear(&d013);
+    miv_clear(&d012_p); miv_clear(&d013_p); miv_clear(&prod); miv_clear(&sq);
+    miv_clear(&bc); miv_clear(&de); miv_clear(&be); miv_clear(&cd); miv_clear(&num0);
+    miv_clear(&t1); miv_clear(&t2); miv_clear(&r_pos); miv_clear(&r_neg);
+    miv_clear(&ip); miv_clear(&in_iv); miv_clear(&nv);
+    return res;
+}
+
+/* Returns: 1 = feasible (possibly tightened u_iv/box), -1 = CERTIFIED contradiction, 0 = inconclusive */
+static int contract_gram_mpfr(
+    const Graph *g, int poly_flags, MIval *u_iv, MAngleBox *box,
+    uint32_t placed, const MVec3 pos[MAXN])
+{
+    MIval G[MAXN][MAXN];
+    for (int i = 0; i < g->n; ++i) {
+        for (int j = 0; j < g->n; ++j) miv_init(&G[i][j]);
+    }
+    MIval one, u2, om_u2, dot, init_iv, cth, prod, gwb, nv, nu, num, th;
+    MIval gab2, sab2, sab, gbc2, sbc2, sbc, base, rad, bnd;
+    miv_init(&one); miv_init(&u2); miv_init(&om_u2); miv_init(&dot); miv_init(&init_iv);
+    miv_init(&cth); miv_init(&prod); miv_init(&gwb); miv_init(&nv); miv_init(&nu);
+    miv_init(&num); miv_init(&th);
+    miv_init(&gab2); miv_init(&sab2); miv_init(&sab); miv_init(&gbc2); miv_init(&sbc2);
+    miv_init(&sbc); miv_init(&base); miv_init(&rad); miv_init(&bnd);
+    miv_set_pt_d(&one, 1.0);
+    int res = 1;
+
+    for (int i = 0; i < g->n && res == 1; ++i) {
+        miv_set_pt_d(&G[i][i], 1.0);
+        for (int j = i + 1; j < g->n; ++j) {
+            if ((g->adj_mask[i] >> j) & 1U) {
+                miv_set(&init_iv, u_iv);
+            } else {
+                mpfr_set_si(init_iv.lo, -1, MPFR_RNDD);
+                mpfr_set(init_iv.hi, u_iv->hi, MPFR_RNDU);
+            }
+            if (((placed >> i) & 1U) && ((placed >> j) & 1U)) {
+                mvec_dot(&dot, &pos[i], &pos[j]);
+                if (!miv_finite(&dot)) { res = 0; break; }
+                miv_inter(&init_iv, &init_iv, &dot);
+                if (miv_empty(&init_iv)) { res = -1; break; }
+            }
+            miv_set(&G[i][j], &init_iv);
+            miv_set(&G[j][i], &init_iv);
+        }
+    }
+    if (res != 1) goto cleanup;
+
+    miv_sqr(&u2, u_iv);
+    miv_sub(&om_u2, &one, &u2);
+    if (!miv_finite(&om_u2) || mpfr_cmp_d(om_u2.lo, 1e-9) <= 0) { res = 0; goto cleanup; }
+
+    for (int pass = 0; pass < 4 && res == 1; ++pass) {
+        int changed = 0;
+        /* 1. Forward corner-angle -> 2-hop Gram */
+        for (int fid = 0; fid < g->f_total && res == 1; ++fid) {
+            int L = g->flen[fid];
+            if (L < 4) continue;
+            for (int t = 0; t < L; ++t) {
+                int w = g->fverts[fid][(t + L - 1) % L];
+                int b = g->fverts[fid][(t + 1) % L];
+                int vi = g->face_var_idx[fid][t];
+                int crc = miv_cos_0_pi(&cth, &box->var[vi]);
+                if (crc == -1) { res = -1; break; }
+                if (crc != 1) continue;
+                miv_mul(&prod, &om_u2, &cth);
+                miv_add(&gwb, &u2, &prod);
+                miv_inter(&nv, &G[w][b], &gwb);
+                if (miv_empty(&nv)) { res = -1; break; }
+                if (miv_finite(&nv)) {
+                    mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                    mpfr_sub(dl, nv.lo, G[w][b].lo, MPFR_RNDN);
+                    mpfr_sub(dh, G[w][b].hi, nv.hi, MPFR_RNDN);
+                    if (mpfr_cmp_d(dl, 1e-10) > 0 || mpfr_cmp_d(dh, 1e-10) > 0) changed = 1;
+                    mpfr_clear(dl); mpfr_clear(dh);
+                    miv_set(&G[w][b], &nv); miv_set(&G[b][w], &nv);
+                }
+            }
+        }
+        if (res != 1) break;
+
+        /* 2. 3-point triangle inequality det G_{a,b,c} >= 0 (pass 0) */
+        if (pass == 0) {
+            for (int a = 0; a < g->n && res == 1; ++a) {
+                for (int b = 0; b < g->n && res == 1; ++b) {
+                    if (b == a) continue;
+                    double wab = mpfr_get_d(G[a][b].hi, MPFR_RNDU) - mpfr_get_d(G[a][b].lo, MPFR_RNDD);
+                    if (wab > 1.2) continue;
+                    miv_sqr(&gab2, &G[a][b]); miv_sub(&sab2, &one, &gab2);
+                    if (mpfr_sgn(sab2.hi) < 0) { res = -1; break; }
+                    if (mpfr_sgn(sab2.lo) < 0) mpfr_set_ui(sab2.lo, 0, MPFR_RNDD);
+                    if (miv_sqrt(&sab, &sab2) != 1) continue;
+                    for (int c = a + 1; c < g->n; ++c) {
+                        if (c == b) continue;
+                        double wbc = mpfr_get_d(G[b][c].hi, MPFR_RNDU) - mpfr_get_d(G[b][c].lo, MPFR_RNDD);
+                        if (wbc > 1.2) continue;
+                        miv_sqr(&gbc2, &G[b][c]); miv_sub(&sbc2, &one, &gbc2);
+                        if (mpfr_sgn(sbc2.hi) < 0) { res = -1; break; }
+                        if (mpfr_sgn(sbc2.lo) < 0) mpfr_set_ui(sbc2.lo, 0, MPFR_RNDD);
+                        if (miv_sqrt(&sbc, &sbc2) != 1) continue;
+                        miv_mul(&base, &G[a][b], &G[b][c]);
+                        miv_mul(&rad, &sab, &sbc);
+                        mpfr_sub(bnd.lo, base.lo, rad.hi, MPFR_RNDD);
+                        mpfr_add(bnd.hi, base.hi, rad.hi, MPFR_RNDU);
+                        miv_inter(&nv, &G[a][c], &bnd);
+                        if (miv_empty(&nv)) { res = -1; break; }
+                        if (miv_finite(&nv)) {
+                            mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                            mpfr_sub(dl, nv.lo, G[a][c].lo, MPFR_RNDN);
+                            mpfr_sub(dh, G[a][c].hi, nv.hi, MPFR_RNDN);
+                            if (mpfr_cmp_d(dl, 1e-10) > 0 || mpfr_cmp_d(dh, 1e-10) > 0) changed = 1;
+                            mpfr_clear(dl); mpfr_clear(dh);
+                            miv_set(&G[a][c], &nv); miv_set(&G[c][a], &nv);
+                        }
+                    }
+                }
+            }
+        }
+        if (res != 1) break;
+
+        /* 3a. Face 4-tuples */
+        for (int fid = 0; fid < g->f_total && res == 1; ++fid) {
+            int L = g->flen[fid];
+            if (L < 4) continue;
+            for (int i0 = 0; i0 < L && res == 1; ++i0) {
+                int v0 = g->fverts[fid][i0];
+                for (int i1 = i0 + 1; i1 < L && res == 1; ++i1) {
+                    int v1 = g->fverts[fid][i1];
+                    for (int i2 = i1 + 1; i2 < L && res == 1; ++i2) {
+                        int v2 = g->fverts[fid][i2];
+                        for (int i3 = i2 + 1; i3 < L && res == 1; ++i3) {
+                            int v3 = g->fverts[fid][i3];
+                            if (contract_gram4_pair_mpfr(G, v1, v2, v0, v3, &changed) == -1) { res = -1; break; }
+                            if (contract_gram4_pair_mpfr(G, v0, v1, v2, v3, &changed) == -1) { res = -1; break; }
+                            if (contract_gram4_pair_mpfr(G, v2, v3, v0, v1, &changed) == -1) { res = -1; break; }
+                            if (contract_gram4_pair_mpfr(G, v1, v3, v0, v2, &changed) == -1) { res = -1; break; }
+                            if (contract_gram4_pair_mpfr(G, v0, v2, v1, v3, &changed) == -1) { res = -1; break; }
+                            if (contract_gram4_pair_mpfr(G, v0, v3, v1, v2, &changed) == -1) { res = -1; break; }
+                        }
+                    }
+                }
+            }
+        }
+        if (res != 1) break;
+
+        /* 3b. Vertex-star 4-tuples */
+        for (int a = 0; a < g->n && res == 1; ++a) {
+            int da = g->deg[a];
+            if (da < 3) continue;
+            for (int i = 0; i < da && res == 1; ++i) {
+                int n0 = g->nbr[a][i];
+                for (int j = i + 1; j < da && res == 1; ++j) {
+                    int n1 = g->nbr[a][j];
+                    for (int k = j + 1; k < da && res == 1; ++k) {
+                        int n2 = g->nbr[a][k];
+                        if (contract_gram4_pair_mpfr(G, a, n0, n1, n2, &changed) == -1) { res = -1; break; }
+                        if (contract_gram4_pair_mpfr(G, a, n1, n0, n2, &changed) == -1) { res = -1; break; }
+                        if (contract_gram4_pair_mpfr(G, a, n2, n0, n1, &changed) == -1) { res = -1; break; }
+                    }
+                }
+            }
+        }
+        if (res != 1) break;
+
+        /* 3c. Adjacent faces sharing an edge (a,b) */
+        for (int a = 0; a < g->n && res == 1; ++a) {
+            for (int k = 0; k < g->v_inc_count[a] && res == 1; ++k) {
+                int f1 = g->v_inc_face[a][k], t1 = g->v_inc_fpos[a][k], L1 = g->flen[f1];
+                int b = g->fverts[f1][(t1 + 1) % L1];
+                int w1 = g->fverts[f1][(t1 + L1 - 1) % L1];
+                for (int k2 = 0; k2 < g->v_inc_count[a] && res == 1; ++k2) {
+                    int f2 = g->v_inc_face[a][k2];
+                    if (f2 == f1) continue;
+                    int t2 = g->v_inc_fpos[a][k2], L2 = g->flen[f2];
+                    if (g->fverts[f2][(t2 + L2 - 1) % L2] == b) {
+                        int w2 = g->fverts[f2][(t2 + 1) % L2];
+                        if (w1 != w2) {
+                            if (contract_gram4_pair_mpfr(G, a, b, w1, w2, &changed) == -1) { res = -1; break; }
+                            if (contract_gram4_pair_mpfr(G, a, w1, b, w2, &changed) == -1) { res = -1; break; }
+                            if (contract_gram4_pair_mpfr(G, a, w2, b, w1, &changed) == -1) { res = -1; break; }
+                        }
+                    }
+                }
+            }
+        }
+        if (res != 1) break;
+
+        /* 3d. Triangle + external neighbor */
+        for (int fid = 0; fid < g->f_total && res == 1; ++fid) {
+            if (g->flen[fid] != 3) continue;
+            int v0 = g->fverts[fid][0], v1 = g->fverts[fid][1], v2 = g->fverts[fid][2];
+            uint32_t tri_m = (1U << v0) | (1U << v1) | (1U << v2);
+            uint32_t ext = (g->adj_mask[v0] | g->adj_mask[v1] | g->adj_mask[v2]) & ~tri_m;
+            while (ext && res == 1) {
+                int d = __builtin_ctz(ext);
+                ext &= ext - 1U;
+                if (contract_gram4_pair_mpfr(G, v0, v1, v2, d, &changed) == -1) { res = -1; break; }
+                if (contract_gram4_pair_mpfr(G, v0, v2, v1, d, &changed) == -1) { res = -1; break; }
+                if (contract_gram4_pair_mpfr(G, v1, v2, v0, d, &changed) == -1) { res = -1; break; }
+            }
+        }
+        if (res != 1) break;
+
+        /* 4a. Backward edge Gram -> u */
+        int u_changed = 0;
+        for (int i = 0; i < g->n && res == 1; ++i) {
+            for (int j = i + 1; j < g->n; ++j) {
+                if (!((g->adj_mask[i] >> j) & 1U)) continue;
+                miv_inter(&nu, u_iv, &G[i][j]);
+                if (miv_empty(&nu)) { res = -1; break; }
+                if (miv_finite(&nu)) {
+                    mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                    mpfr_sub(dl, nu.lo, u_iv->lo, MPFR_RNDN);
+                    mpfr_sub(dh, u_iv->hi, nu.hi, MPFR_RNDN);
+                    if (mpfr_cmp_d(dl, 1e-10) > 0 || mpfr_cmp_d(dh, 1e-10) > 0) { u_changed = 1; changed = 1; }
+                    mpfr_clear(dl); mpfr_clear(dh);
+                    miv_set(u_iv, &nu);
+                }
+            }
+        }
+        if (res != 1) break;
+        if (u_changed) {
+            miv_sqr(&u2, u_iv); miv_sub(&om_u2, &one, &u2);
+            if (!miv_finite(&om_u2) || mpfr_cmp_d(om_u2.lo, 1e-9) <= 0) { res = 0; break; }
+            for (int i = 0; i < g->n && res == 1; ++i) {
+                for (int j = i + 1; j < g->n; ++j) {
+                    if ((g->adj_mask[i] >> j) & 1U) miv_set(&bnd, u_iv);
+                    else { mpfr_set_si(bnd.lo, -1, MPFR_RNDD); mpfr_set(bnd.hi, u_iv->hi, MPFR_RNDU); }
+                    miv_inter(&G[i][j], &G[i][j], &bnd);
+                    if (miv_empty(&G[i][j])) { res = -1; break; }
+                    miv_set(&G[j][i], &G[i][j]);
+                }
+            }
+        }
+        if (res != 1) break;
+
+        /* 4b. Backward 2-hop Gram -> face corner angle */
+        int ang_changed = u_changed;
+        for (int fid = 0; fid < g->f_total && res == 1; ++fid) {
+            int L = g->flen[fid];
+            if (L < 4) continue;
+            for (int t = 0; t < L; ++t) {
+                int w = g->fverts[fid][(t + L - 1) % L];
+                int b = g->fverts[fid][(t + 1) % L];
+                int vi = g->face_var_idx[fid][t];
+                miv_sub(&num, &G[w][b], &u2);
+                if (!miv_div(&cth, &num, &om_u2)) continue;
+                int ac = miv_acos(&th, &cth);
+                if (ac == -1) { res = -1; break; }
+                if (ac != 1) continue;
+                miv_inter(&nv, &box->var[vi], &th);
+                if (miv_empty(&nv)) { res = -1; break; }
+                if (miv_finite(&nv)) {
+                    mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                    mpfr_sub(dl, nv.lo, box->var[vi].lo, MPFR_RNDN);
+                    mpfr_sub(dh, box->var[vi].hi, nv.hi, MPFR_RNDN);
+                    if (mpfr_cmp_d(dl, 1e-10) > 0 || mpfr_cmp_d(dh, 1e-10) > 0) { ang_changed = 1; changed = 1; }
+                    mpfr_clear(dl); mpfr_clear(dh);
+                    miv_set(&box->var[vi], &nv);
+                }
+            }
+        }
+        if (res != 1) break;
+        if (ang_changed) {
+            int prc = propagate_mangles(g, u_iv, poly_flags, box);
+            if (prc != 1) { res = prc; break; }
+        }
+        if (!changed) break;
+    }
+
+cleanup:
+    for (int i = 0; i < g->n; ++i) {
+        for (int j = 0; j < g->n; ++j) miv_clear(&G[i][j]);
+    }
+    miv_clear(&one); miv_clear(&u2); miv_clear(&om_u2); miv_clear(&dot); miv_clear(&init_iv);
+    miv_clear(&cth); miv_clear(&prod); miv_clear(&gwb); miv_clear(&nv); miv_clear(&nu);
+    miv_clear(&num); miv_clear(&th);
+    miv_clear(&gab2); miv_clear(&sab2); miv_clear(&sab); miv_clear(&gbc2); miv_clear(&sbc2);
+    miv_clear(&sbc); miv_clear(&base); miv_clear(&rad); miv_clear(&bnd);
+    return res;
+}
+
+/* ---------------- M7c Track D: 128-bit MPFR Interval AD Mean-Value + Krawczyk ---------------- */
+typedef struct {
+    MIval val;
+    MIval d[MAX_AD_DIM];
+} DualMval;
+
+typedef struct {
+    DualMval x, y, z;
+} DualMVec3;
+
+static void dm_init(DualMval *a) {
+    miv_init(&a->val);
+    for (int k = 0; k < MAX_AD_DIM; ++k) miv_init(&a->d[k]);
+}
+static void dm_clear(DualMval *a) {
+    miv_clear(&a->val);
+    for (int k = 0; k < MAX_AD_DIM; ++k) miv_clear(&a->d[k]);
+}
+static void dm_set(DualMval *dst, const DualMval *src, int dim) {
+    miv_set(&dst->val, &src->val);
+    for (int k = 0; k < dim; ++k) miv_set(&dst->d[k], &src->d[k]);
+}
+static void dm_const(DualMval *r, double c, int dim) {
+    miv_set_pt_d(&r->val, c);
+    for (int k = 0; k < dim; ++k) miv_set_pt_d(&r->d[k], 0.0);
+}
+static void dm_var(DualMval *r, const MIval *v, int idx, int dim) {
+    miv_set(&r->val, v);
+    for (int k = 0; k < dim; ++k) miv_set_pt_d(&r->d[k], (k == idx) ? 1.0 : 0.0);
+}
+static int dm_finite(const DualMval *a, int dim) {
+    if (!miv_finite(&a->val)) return 0;
+    for (int k = 0; k < dim; ++k) if (!miv_finite(&a->d[k])) return 0;
+    return 1;
+}
+static void dmv_init(DualMVec3 *v) { dm_init(&v->x); dm_init(&v->y); dm_init(&v->z); }
+static void dmv_clear(DualMVec3 *v) { dm_clear(&v->x); dm_clear(&v->y); dm_clear(&v->z); }
+static void dmv_set(DualMVec3 *d, const DualMVec3 *s, int dim) {
+    dm_set(&d->x, &s->x, dim); dm_set(&d->y, &s->y, dim); dm_set(&d->z, &s->z, dim);
+}
+static int dmv_finite(const DualMVec3 *a, int dim) {
+    return dm_finite(&a->x, dim) && dm_finite(&a->y, dim) && dm_finite(&a->z, dim);
+}
+
+static void dm_add(DualMval *o, const DualMval *a, const DualMval *b, int dim) {
+    miv_add(&o->val, &a->val, &b->val);
+    for (int k = 0; k < dim; ++k) miv_add(&o->d[k], &a->d[k], &b->d[k]);
+}
+static void dm_sub(DualMval *o, const DualMval *a, const DualMval *b, int dim) {
+    miv_sub(&o->val, &a->val, &b->val);
+    for (int k = 0; k < dim; ++k) miv_sub(&o->d[k], &a->d[k], &b->d[k]);
+}
+static void dm_mul(DualMval *o, const DualMval *a, const DualMval *b, int dim) {
+    MIval p1, p2; miv_init(&p1); miv_init(&p2);
+    DualMval tmp; dm_init(&tmp);
+    miv_mul(&tmp.val, &a->val, &b->val);
+    for (int k = 0; k < dim; ++k) {
+        miv_mul(&p1, &a->d[k], &b->val);
+        miv_mul(&p2, &a->val, &b->d[k]);
+        miv_add(&tmp.d[k], &p1, &p2);
+    }
+    dm_set(o, &tmp, dim);
+    dm_clear(&tmp); miv_clear(&p1); miv_clear(&p2);
+}
+static void dm_sqr(DualMval *o, const DualMval *a, int dim) {
+    MIval two, two_a; miv_init(&two); miv_init(&two_a); miv_set_pt_d(&two, 2.0);
+    DualMval tmp; dm_init(&tmp);
+    miv_sqr(&tmp.val, &a->val);
+    miv_mul(&two_a, &two, &a->val);
+    for (int k = 0; k < dim; ++k) miv_mul(&tmp.d[k], &two_a, &a->d[k]);
+    dm_set(o, &tmp, dim);
+    dm_clear(&tmp); miv_clear(&two); miv_clear(&two_a);
+}
+static int dm_div(DualMval *o, const DualMval *a, const DualMval *b, int dim) {
+    if (!dm_finite(a, dim) || !dm_finite(b, dim)) return 0;
+    if (mpfr_sgn(b->val.lo) <= 0 && mpfr_sgn(b->val.hi) >= 0) return 0;
+    MIval q, b2, p1, p2, num;
+    miv_init(&q); miv_init(&b2); miv_init(&p1); miv_init(&p2); miv_init(&num);
+    DualMval tmp; dm_init(&tmp);
+    int ok = 0;
+    if (!miv_div(&q, &a->val, &b->val)) goto done;
+    miv_sqr(&b2, &b->val);
+    if (!miv_finite(&b2) || mpfr_cmp_d(b2.lo, 1e-18) <= 0) goto done;
+    miv_set(&tmp.val, &q);
+    for (int k = 0; k < dim; ++k) {
+        miv_mul(&p1, &a->d[k], &b->val);
+        miv_mul(&p2, &a->val, &b->d[k]);
+        miv_sub(&num, &p1, &p2);
+        if (!miv_div(&tmp.d[k], &num, &b2)) goto done;
+    }
+    if (dm_finite(&tmp, dim)) { dm_set(o, &tmp, dim); ok = 1; }
+done:
+    dm_clear(&tmp); miv_clear(&q); miv_clear(&b2); miv_clear(&p1); miv_clear(&p2); miv_clear(&num);
+    return ok;
+}
+/* Returns: 1 = ok, -1 = contradiction (a.val.hi < 0), 0 = inconclusive/singular */
+static int dm_sqrt(DualMval *o, const DualMval *a, int dim) {
+    if (!dm_finite(a, dim)) return 0;
+    if (mpfr_sgn(a->val.hi) < 0) return -1;
+    if (mpfr_cmp_d(a->val.lo, 1e-10) <= 0) return 0;
+    MIval sq, two, two_sq; miv_init(&sq); miv_init(&two); miv_init(&two_sq); miv_set_pt_d(&two, 2.0);
+    DualMval tmp; dm_init(&tmp);
+    int rc = 0;
+    if (miv_sqrt(&sq, &a->val) != 1) goto done;
+    miv_mul(&two_sq, &two, &sq);
+    miv_set(&tmp.val, &sq);
+    for (int k = 0; k < dim; ++k) {
+        if (!miv_div(&tmp.d[k], &a->d[k], &two_sq)) goto done;
+    }
+    if (dm_finite(&tmp, dim)) { dm_set(o, &tmp, dim); rc = 1; }
+done:
+    dm_clear(&tmp); miv_clear(&sq); miv_clear(&two); miv_clear(&two_sq);
+    return rc;
+}
+static int dm_cos_0_pi(DualMval *o, const DualMval *a, int dim) {
+    if (!dm_finite(a, dim)) return 0;
+    MIval c, s, ms; miv_init(&c); miv_init(&s); miv_init(&ms);
+    DualMval tmp; dm_init(&tmp);
+    int rc = 0;
+    if (miv_cos_0_pi(&c, &a->val) != 1 || miv_sin_0_pi(&s, &a->val) != 1) goto done;
+    miv_neg(&ms, &s);
+    miv_set(&tmp.val, &c);
+    for (int k = 0; k < dim; ++k) miv_mul(&tmp.d[k], &ms, &a->d[k]);
+    if (dm_finite(&tmp, dim)) { dm_set(o, &tmp, dim); rc = 1; }
+done:
+    dm_clear(&tmp); miv_clear(&c); miv_clear(&s); miv_clear(&ms);
+    return rc;
+}
+static int dm_sin_0_pi(DualMval *o, const DualMval *a, int dim) {
+    if (!dm_finite(a, dim)) return 0;
+    MIval c, s; miv_init(&c); miv_init(&s);
+    DualMval tmp; dm_init(&tmp);
+    int rc = 0;
+    if (miv_sin_0_pi(&s, &a->val) != 1 || miv_cos_0_pi(&c, &a->val) != 1) goto done;
+    miv_set(&tmp.val, &s);
+    for (int k = 0; k < dim; ++k) miv_mul(&tmp.d[k], &c, &a->d[k]);
+    if (dm_finite(&tmp, dim)) { dm_set(o, &tmp, dim); rc = 1; }
+done:
+    dm_clear(&tmp); miv_clear(&c); miv_clear(&s);
+    return rc;
+}
+
+static void dmv_add(DualMVec3 *o, const DualMVec3 *a, const DualMVec3 *b, int dim) {
+    dm_add(&o->x, &a->x, &b->x, dim); dm_add(&o->y, &a->y, &b->y, dim); dm_add(&o->z, &a->z, &b->z, dim);
+}
+static void dmv_sub(DualMVec3 *o, const DualMVec3 *a, const DualMVec3 *b, int dim) {
+    dm_sub(&o->x, &a->x, &b->x, dim); dm_sub(&o->y, &a->y, &b->y, dim); dm_sub(&o->z, &a->z, &b->z, dim);
+}
+static void dmv_scale(DualMVec3 *o, const DualMval *s, const DualMVec3 *a, int dim) {
+    dm_mul(&o->x, s, &a->x, dim); dm_mul(&o->y, s, &a->y, dim); dm_mul(&o->z, s, &a->z, dim);
+}
+static void dmv_dot(DualMval *o, const DualMVec3 *a, const DualMVec3 *b, int dim) {
+    DualMval t1, t2, t3, t12; dm_init(&t1); dm_init(&t2); dm_init(&t3); dm_init(&t12);
+    dm_mul(&t1, &a->x, &b->x, dim); dm_mul(&t2, &a->y, &b->y, dim); dm_mul(&t3, &a->z, &b->z, dim);
+    dm_add(&t12, &t1, &t2, dim); dm_add(o, &t12, &t3, dim);
+    dm_clear(&t1); dm_clear(&t2); dm_clear(&t3); dm_clear(&t12);
+}
+static void dmv_cross(DualMVec3 *o, const DualMVec3 *a, const DualMVec3 *b, int dim) {
+    DualMval p1, p2; dm_init(&p1); dm_init(&p2);
+    DualMVec3 tmp; dmv_init(&tmp);
+    dm_mul(&p1, &a->y, &b->z, dim); dm_mul(&p2, &a->z, &b->y, dim); dm_sub(&tmp.x, &p1, &p2, dim);
+    dm_mul(&p1, &a->z, &b->x, dim); dm_mul(&p2, &a->x, &b->z, dim); dm_sub(&tmp.y, &p1, &p2, dim);
+    dm_mul(&p1, &a->x, &b->y, dim); dm_mul(&p2, &a->y, &b->x, dim); dm_sub(&tmp.z, &p1, &p2, dim);
+    dmv_set(o, &tmp, dim);
+    dmv_clear(&tmp); dm_clear(&p1); dm_clear(&p2);
+}
+static void dmv_norm2(DualMval *o, const DualMVec3 *a, int dim) {
+    DualMval sx, sy, sz, sxy; dm_init(&sx); dm_init(&sy); dm_init(&sz); dm_init(&sxy);
+    dm_sqr(&sx, &a->x, dim); dm_sqr(&sy, &a->y, dim); dm_sqr(&sz, &a->z, dim);
+    dm_add(&sxy, &sx, &sy, dim); dm_add(o, &sxy, &sz, dim);
+    dm_clear(&sx); dm_clear(&sy); dm_clear(&sz); dm_clear(&sxy);
+}
+
+static int place_triangle_ad_mpfr(DualMVec3 *pc_out, const DualMval *u, const DualMVec3 *pa, const DualMVec3 *pb, int dim) {
+    DualMval one, two, one_p_u, c1, two_u, one_p_2u, sq, c2;
+    DualMVec3 sum, crs, t1, t2;
+    dm_init(&one); dm_init(&two); dm_init(&one_p_u); dm_init(&c1);
+    dm_init(&two_u); dm_init(&one_p_2u); dm_init(&sq); dm_init(&c2);
+    dmv_init(&sum); dmv_init(&crs); dmv_init(&t1); dmv_init(&t2);
+    dm_const(&one, 1.0, dim); dm_const(&two, 2.0, dim);
+    int rc = 0;
+    dm_add(&one_p_u, &one, u, dim);
+    if (!dm_div(&c1, u, &one_p_u, dim)) goto done;
+    dm_mul(&two_u, &two, u, dim); dm_add(&one_p_2u, &one, &two_u, dim);
+    rc = dm_sqrt(&sq, &one_p_2u, dim);
+    if (rc != 1) goto done;
+    if (!dm_div(&c2, &sq, &one_p_u, dim)) { rc = 0; goto done; }
+    dmv_add(&sum, pa, pb, dim); dmv_cross(&crs, pb, pa, dim);
+    dmv_scale(&t1, &c1, &sum, dim); dmv_scale(&t2, &c2, &crs, dim);
+    dmv_add(pc_out, &t1, &t2, dim);
+    rc = dmv_finite(pc_out, dim) ? 1 : 0;
+done:
+    dm_clear(&one); dm_clear(&two); dm_clear(&one_p_u); dm_clear(&c1);
+    dm_clear(&two_u); dm_clear(&one_p_2u); dm_clear(&sq); dm_clear(&c2);
+    dmv_clear(&sum); dmv_clear(&crs); dmv_clear(&t1); dmv_clear(&t2);
+    return rc;
+}
+
+static int place_rhombus_ad_mpfr(DualMVec3 *pe_out, const DualMVec3 *pa, const DualMVec3 *pb, const DualMVec3 *pc, int dim) {
+    DualMVec3 n, scaled; DualMval n2, bn, two, two_bn, coef;
+    dmv_init(&n); dmv_init(&scaled);
+    dm_init(&n2); dm_init(&bn); dm_init(&two); dm_init(&two_bn); dm_init(&coef);
+    dm_const(&two, 2.0, dim);
+    int rc = 0;
+    dmv_cross(&n, pa, pc, dim); dmv_norm2(&n2, &n, dim);
+    if (!dm_finite(&n2, dim) || mpfr_cmp_d(n2.val.lo, 1e-10) <= 0) goto done;
+    dmv_dot(&bn, pb, &n, dim); dm_mul(&two_bn, &two, &bn, dim);
+    if (!dm_div(&coef, &two_bn, &n2, dim)) goto done;
+    dmv_scale(&scaled, &coef, &n, dim); dmv_sub(pe_out, pb, &scaled, dim);
+    rc = dmv_finite(pe_out, dim) ? 1 : 0;
+done:
+    dmv_clear(&n); dmv_clear(&scaled);
+    dm_clear(&n2); dm_clear(&bn); dm_clear(&two); dm_clear(&two_bn); dm_clear(&coef);
+    return rc;
+}
+
+static int place_hinge_ad_mpfr(DualMVec3 *pw_out, const DualMval *u, const DualMVec3 *pa, const DualMVec3 *pb, const DualMval *th, int dim) {
+    DualMval one, u2, om_u2, s, inv_s, cth, sth;
+    DualMVec3 upa, raw_e1, e1, e2, ce1, se2, tang, stang;
+    dm_init(&one); dm_init(&u2); dm_init(&om_u2); dm_init(&s);
+    dm_init(&inv_s); dm_init(&cth); dm_init(&sth);
+    dmv_init(&upa); dmv_init(&raw_e1); dmv_init(&e1); dmv_init(&e2);
+    dmv_init(&ce1); dmv_init(&se2); dmv_init(&tang); dmv_init(&stang);
+    dm_const(&one, 1.0, dim);
+    int rc = 0;
+    dm_sqr(&u2, u, dim); dm_sub(&om_u2, &one, &u2, dim);
+    rc = dm_sqrt(&s, &om_u2, dim);
+    if (rc != 1) goto done;
+    if (!dm_div(&inv_s, &one, &s, dim)) { rc = 0; goto done; }
+    if (dm_cos_0_pi(&cth, th, dim) != 1 || dm_sin_0_pi(&sth, th, dim) != 1) { rc = 0; goto done; }
+    dmv_scale(&upa, u, pa, dim); dmv_sub(&raw_e1, pb, &upa, dim);
+    dmv_scale(&e1, &inv_s, &raw_e1, dim); dmv_cross(&e2, pa, &e1, dim);
+    dmv_scale(&ce1, &cth, &e1, dim); dmv_scale(&se2, &sth, &e2, dim);
+    dmv_sub(&tang, &ce1, &se2, dim); dmv_scale(&stang, &s, &tang, dim);
+    dmv_add(pw_out, &upa, &stang, dim);
+    rc = dmv_finite(pw_out, dim) ? 1 : 0;
+done:
+    dm_clear(&one); dm_clear(&u2); dm_clear(&om_u2); dm_clear(&s);
+    dm_clear(&inv_s); dm_clear(&cth); dm_clear(&sth);
+    dmv_clear(&upa); dmv_clear(&raw_e1); dmv_clear(&e1); dmv_clear(&e2);
+    dmv_clear(&ce1); dmv_clear(&se2); dmv_clear(&tang); dmv_clear(&stang);
+    return rc;
+}
+
+static int place_two_circle_ad_mpfr(DualMVec3 *pw_out, const DualMval *u, const DualMVec3 *pa, const DualMVec3 *pb, int sign, int dim) {
+    DualMval one, two, c, one_p_c, u2, two_u2, rad_num, c2_iv, om_c2, rad_den, c1, ratio, c2_coef;
+    DualMVec3 sum, crs, base, perp;
+    dm_init(&one); dm_init(&two); dm_init(&c); dm_init(&one_p_c);
+    dm_init(&u2); dm_init(&two_u2); dm_init(&rad_num); dm_init(&c2_iv);
+    dm_init(&om_c2); dm_init(&rad_den); dm_init(&c1); dm_init(&ratio); dm_init(&c2_coef);
+    dmv_init(&sum); dmv_init(&crs); dmv_init(&base); dmv_init(&perp);
+    dm_const(&one, 1.0, dim); dm_const(&two, 2.0, dim);
+    int rc = 0;
+
+    dmv_dot(&c, pa, pb, dim);
+    if (!dm_finite(&c, dim)) goto done;
+    dm_add(&one_p_c, &one, &c, dim);
+    dm_sqr(&u2, u, dim); dm_mul(&two_u2, &two, &u2, dim);
+    dm_sub(&rad_num, &one_p_c, &two_u2, dim);
+    if (!dm_finite(&rad_num, dim)) goto done;
+    if (mpfr_sgn(rad_num.val.hi) < 0) { rc = -1; goto done; }
+    dm_sqr(&c2_iv, &c, dim); dm_sub(&om_c2, &one, &c2_iv, dim);
+    if (!dm_finite(&one_p_c, dim) || mpfr_cmp_d(one_p_c.val.lo, 1e-10) <= 0 ||
+        !dm_finite(&om_c2, dim) || mpfr_cmp_d(om_c2.val.lo, 1e-10) <= 0) goto done;
+    dm_mul(&rad_den, &one_p_c, &om_c2, dim);
+    if (!dm_finite(&rad_den, dim) || mpfr_cmp_d(rad_den.val.lo, 1e-12) <= 0) goto done;
+    if (!dm_div(&c1, u, &one_p_c, dim) || !dm_div(&ratio, &rad_num, &rad_den, dim)) goto done;
+    rc = dm_sqrt(&c2_coef, &ratio, dim);
+    if (rc != 1) goto done;
+    dmv_add(&sum, pa, pb, dim); dmv_cross(&crs, pa, pb, dim);
+    dmv_scale(&base, &c1, &sum, dim); dmv_scale(&perp, &c2_coef, &crs, dim);
+    if (sign >= 0) dmv_add(pw_out, &base, &perp, dim); else dmv_sub(pw_out, &base, &perp, dim);
+    rc = dmv_finite(pw_out, dim) ? 1 : 0;
+done:
+    dm_clear(&one); dm_clear(&two); dm_clear(&c); dm_clear(&one_p_c);
+    dm_clear(&u2); dm_clear(&two_u2); dm_clear(&rad_num); dm_clear(&c2_iv);
+    dm_clear(&om_c2); dm_clear(&rad_den); dm_clear(&c1); dm_clear(&ratio); dm_clear(&c2_coef);
+    dmv_clear(&sum); dmv_clear(&crs); dmv_clear(&base); dmv_clear(&perp);
+    return rc;
+}
+
+static int replay_tape_ad_mpfr(
+    int sa, int sb, const TapeState *ts,
+    const MIval *u_iv, const MAngleBox *abox, int dim,
+    DualMVec3 pos_ad[MAXN], uint32_t *placed_out)
+{
+    DualMval u_ad, one, zero, u2, om_u2, s_u, th_ad;
+    dm_init(&u_ad); dm_init(&one); dm_init(&zero); dm_init(&u2); dm_init(&om_u2); dm_init(&s_u); dm_init(&th_ad);
+    dm_var(&u_ad, u_iv, 0, dim);
+    dm_const(&one, 1.0, dim); dm_const(&zero, 0.0, dim);
+    dm_sqr(&u2, &u_ad, dim); dm_sub(&om_u2, &one, &u2, dim);
+    int rc = dm_sqrt(&s_u, &om_u2, dim);
+    if (rc != 1) goto done;
+
+    uint32_t pl = (1U << sa) | (1U << sb);
+    dm_set(&pos_ad[sa].x, &zero, dim); dm_set(&pos_ad[sa].y, &zero, dim); dm_set(&pos_ad[sa].z, &one, dim);
+    dm_set(&pos_ad[sb].x, &s_u, dim);  dm_set(&pos_ad[sb].y, &zero, dim); dm_set(&pos_ad[sb].z, &u_ad, dim);
+
+    DualMVec3 pw; dmv_init(&pw);
+    for (int s = 0; s < ts->tape_len; ++s) {
+        const PlaceStep *ps = &ts->tape[s];
+        if (ps->kind == PSTEP_TRI) {
+            rc = place_triangle_ad_mpfr(&pw, &u_ad, &pos_ad[ps->a], &pos_ad[ps->b], dim);
+        } else if (ps->kind == PSTEP_RHOMBUS) {
+            rc = place_rhombus_ad_mpfr(&pw, &pos_ad[ps->a], &pos_ad[ps->b], &pos_ad[ps->c], dim);
+        } else if (ps->kind == PSTEP_HINGE) {
+            int vi = ps->c, h_idx = -1;
+            for (int k = 0; k < ts->n_used_hinges; ++k) if (ts->used_hinges[k] == vi) { h_idx = k; break; }
+            if (h_idx < 0 || 1 + h_idx >= dim) { rc = 0; break; }
+            dm_var(&th_ad, &abox->var[vi], 1 + h_idx, dim);
+            rc = place_hinge_ad_mpfr(&pw, &u_ad, &pos_ad[ps->a], &pos_ad[ps->b], &th_ad, dim);
+        } else if (ps->kind == PSTEP_TWO_CIRCLE) {
+            rc = place_two_circle_ad_mpfr(&pw, &u_ad, &pos_ad[ps->a], &pos_ad[ps->b], ps->c ? +1 : -1, dim);
+        } else {
+            rc = 0;
+        }
+        if (rc != 1) break;
+        dmv_set(&pos_ad[ps->w], &pw, dim);
+        pl |= (1U << ps->w);
+    }
+    dmv_clear(&pw);
+    if (rc == 1) *placed_out = pl;
+done:
+    dm_clear(&u_ad); dm_clear(&one); dm_clear(&zero); dm_clear(&u2); dm_clear(&om_u2); dm_clear(&s_u); dm_clear(&th_ad);
+    return rc;
+}
+
+static int invert_small_matrix_d(int d, const double A_in[MAX_AD_DIM][MAX_AD_DIM], double A_inv[MAX_AD_DIM][MAX_AD_DIM]) {
+    double M[MAX_AD_DIM][2 * MAX_AD_DIM];
+    for (int i = 0; i < d; ++i) {
+        for (int j = 0; j < d; ++j) { M[i][j] = A_in[i][j]; M[i][d + j] = (i == j) ? 1.0 : 0.0; }
+    }
+    for (int col = 0; col < d; ++col) {
+        int piv = col; double mx = fabs(M[col][col]);
+        for (int r = col + 1; r < d; ++r) if (fabs(M[r][col]) > mx) { mx = fabs(M[r][col]); piv = r; }
+        if (!isfinite(mx) || mx < 1e-10) return 0;
+        if (piv != col) {
+            for (int j = 0; j < 2 * d; ++j) { double t = M[col][j]; M[col][j] = M[piv][j]; M[piv][j] = t; }
+        }
+        double inv = 1.0 / M[col][col];
+        for (int j = 0; j < 2 * d; ++j) M[col][j] *= inv;
+        for (int r = 0; r < d; ++r) {
+            if (r == col) continue;
+            double f = M[r][col];
+            for (int j = 0; j < 2 * d; ++j) M[r][j] -= f * M[col][j];
+        }
+    }
+    for (int i = 0; i < d; ++i) {
+        for (int j = 0; j < d; ++j) { if (!isfinite(M[i][d + j])) return 0; A_inv[i][j] = M[i][d + j]; }
+    }
+    return 1;
+}
+
+/* 128-bit MPFR Mean-Value + Multivariate Krawczyk Contraction.
+ * Returns: 1 = feasible (tightening u_iv/abox in-place), -1 = CERTIFIED contradiction, 0 = inconclusive */
+static int contract_krawczyk_mpfr(
+    const Graph *g, int sa, int sb, MIval *u_iv, MAngleBox *abox,
+    const TapeState *ts, int enable_mv_ineq, int enable_multi_krawczyk)
+{
+    int dim = 1 + ts->n_used_hinges;
+    if (dim > MAX_AD_DIM || ts->tape_len == 0) return 1;
+
+    MIval X[MAX_AD_DIM], z0[MAX_AD_DIM], dx[MAX_AD_DIM], X_new[MAX_AD_DIM];
+    for (int k = 0; k < MAX_AD_DIM; ++k) {
+        miv_init(&X[k]); miv_init(&z0[k]); miv_init(&dx[k]); miv_init(&X_new[k]);
+    }
+    miv_set(&X[0], u_iv);
+    for (int k = 0; k < ts->n_used_hinges; ++k) miv_set(&X[1 + k], &abox->var[ts->used_hinges[k]]);
+    for (int k = 0; k < dim; ++k) {
+        mpfr_t mid; mpfr_init2(mid, PREC);
+        mpfr_add(mid, X[k].lo, X[k].hi, MPFR_RNDN);
+        mpfr_div_ui(mid, mid, 2, MPFR_RNDN);
+        mpfr_set(z0[k].lo, mid, MPFR_RNDD); mpfr_set(z0[k].hi, mid, MPFR_RNDU);
+        mpfr_clear(mid);
+        miv_sub(&dx[k], &X[k], &z0[k]);
+        miv_set(&X_new[k], &X[k]);
+    }
+
+    DualMVec3 pos_ad[MAXN], pos_mid[MAXN];
+    for (int i = 0; i < MAXN; ++i) { dmv_init(&pos_ad[i]); dmv_init(&pos_mid[i]); }
+    MAngleBox mid_abox; mab_init(&mid_abox, g->n_vars); mab_copy(&mid_abox, abox, g->n_vars);
+    for (int k = 0; k < ts->n_used_hinges; ++k) miv_set(&mid_abox.var[ts->used_hinges[k]], &z0[1 + k]);
+
+    #define MAX_EQS_MPFR 16
+    MIval F0[MAX_EQS_MPFR], JF[MAX_EQS_MPFR][MAX_AD_DIM];
+    for (int r = 0; r < MAX_EQS_MPFR; ++r) {
+        miv_init(&F0[r]);
+        for (int c = 0; c < MAX_AD_DIM; ++c) miv_init(&JF[r][c]);
+    }
+    int n_eqs = 0;
+
+    DualMval u_ad, dot_ad, g_ad;
+    dm_init(&u_ad); dm_init(&dot_ad); dm_init(&g_ad);
+    MIval g0, p1, p2, p3, t12, E, term, Sk, negSk, delta_iv, cand, nv;
+    miv_init(&g0); miv_init(&p1); miv_init(&p2); miv_init(&p3); miv_init(&t12);
+    miv_init(&E); miv_init(&term); miv_init(&Sk); miv_init(&negSk);
+    miv_init(&delta_iv); miv_init(&cand); miv_init(&nv);
+
+    int res = 1;
+    uint32_t pl_ad = 0, pl_mid = 0;
+    int r1 = replay_tape_ad_mpfr(sa, sb, ts, u_iv, abox, dim, pos_ad, &pl_ad);
+    if (r1 == -1) { res = -1; goto cleanup; }
+    if (r1 != 1) { res = 1; goto cleanup; } /* fail-closed: skip contraction */
+
+    int r2 = replay_tape_ad_mpfr(sa, sb, ts, &z0[0], &mid_abox, dim, pos_mid, &pl_mid);
+    if (r2 != 1 || pl_mid != pl_ad) { res = 1; goto cleanup; }
+
+    dm_var(&u_ad, &X[0], 0, dim);
+
+    for (int i = 0; i < g->n && res == 1; ++i) {
+        if (!((pl_ad >> i) & 1U)) continue;
+        for (int j = i + 1; j < g->n && res == 1; ++j) {
+            if (!((pl_ad >> j) & 1U)) continue;
+            int is_edge = (int)((g->adj_mask[i] >> j) & 1U);
+
+            dmv_dot(&dot_ad, &pos_ad[i], &pos_ad[j], dim);
+            dm_sub(&g_ad, &dot_ad, &u_ad, dim);
+            if (!dm_finite(&g_ad, dim)) continue;
+
+            miv_mul(&p1, &pos_mid[i].x.val, &pos_mid[j].x.val);
+            miv_mul(&p2, &pos_mid[i].y.val, &pos_mid[j].y.val);
+            miv_mul(&p3, &pos_mid[i].z.val, &pos_mid[j].z.val);
+            miv_add(&t12, &p1, &p2); miv_add(&t12, &t12, &p3);
+            miv_sub(&g0, &t12, &z0[0]);
+            if (!miv_finite(&g0)) continue;
+
+            /* Centered-form zero-order refutation */
+            miv_set(&E, &g0);
+            for (int k = 0; k < dim; ++k) { miv_mul(&term, &g_ad.d[k], &dx[k]); miv_add(&E, &E, &term); }
+            if (!miv_finite(&E)) continue;
+            if (is_edge) {
+                if (mpfr_sgn(E.lo) > 0 || mpfr_sgn(E.hi) < 0) { res = -1; break; }
+            } else {
+                if (mpfr_sgn(E.lo) > 0) { res = -1; break; }
+            }
+
+            if (is_edge && n_eqs < MAX_EQS_MPFR) {
+                double gnorm = 0.0;
+                for (int k = 0; k < dim; ++k) {
+                    gnorm += fmax(fabs(mpfr_get_d(g_ad.d[k].lo, MPFR_RNDD)), fabs(mpfr_get_d(g_ad.d[k].hi, MPFR_RNDU)));
+                }
+                if (gnorm > 1e-6) {
+                    miv_set(&F0[n_eqs], &g0);
+                    for (int k = 0; k < dim; ++k) miv_set(&JF[n_eqs][k], &g_ad.d[k]);
+                    n_eqs++;
+                }
+            }
+
+            /* Coordinate-wise Mean-Value Contraction */
+            if (is_edge || enable_mv_ineq) {
+                for (int k = 0; k < dim && res == 1; ++k) {
+                    const MIval *Gk = &g_ad.d[k];
+                    if (mpfr_sgn(Gk->lo) <= 0 && mpfr_sgn(Gk->hi) >= 0) continue;
+                    miv_set(&Sk, &g0);
+                    for (int r = 0; r < dim; ++r) {
+                        if (r == k) continue;
+                        miv_mul(&term, &g_ad.d[r], &dx[r]);
+                        miv_add(&Sk, &Sk, &term);
+                    }
+                    if (!miv_finite(&Sk)) continue;
+                    if (is_edge) {
+                        miv_neg(&negSk, &Sk);
+                        if (!miv_div(&delta_iv, &negSk, Gk)) continue;
+                        miv_add(&cand, &z0[k], &delta_iv);
+                        miv_inter(&nv, &X_new[k], &cand);
+                        if (miv_empty(&nv)) { res = -1; break; }
+                        if (miv_finite(&nv)) miv_set(&X_new[k], &nv);
+                    } else {
+                        mpfr_t U, d_bnd, new_b;
+                        mpfr_init2(U, PREC); mpfr_init2(d_bnd, PREC); mpfr_init2(new_b, PREC);
+                        mpfr_neg(U, Sk.lo, MPFR_RNDU);
+                        if (mpfr_sgn(Gk->lo) > 0) {
+                            const mpfr_t *den = (mpfr_sgn(U) >= 0) ? &Gk->lo : &Gk->hi;
+                            mpfr_div(d_bnd, U, *den, MPFR_RNDU);
+                            mpfr_add(new_b, z0[k].hi, d_bnd, MPFR_RNDU);
+                            if (mpfr_number_p(new_b) && mpfr_cmp(new_b, X_new[k].hi) < 0) {
+                                if (mpfr_cmp(new_b, X_new[k].lo) < 0) res = -1;
+                                else mpfr_set(X_new[k].hi, new_b, MPFR_RNDU);
+                            }
+                        } else if (mpfr_sgn(Gk->hi) < 0) {
+                            const mpfr_t *den = (mpfr_sgn(U) >= 0) ? &Gk->hi : &Gk->lo;
+                            mpfr_div(d_bnd, U, *den, MPFR_RNDD);
+                            mpfr_add(new_b, z0[k].lo, d_bnd, MPFR_RNDD);
+                            if (mpfr_number_p(new_b) && mpfr_cmp(new_b, X_new[k].lo) > 0) {
+                                if (mpfr_cmp(new_b, X_new[k].hi) > 0) res = -1;
+                                else mpfr_set(X_new[k].lo, new_b, MPFR_RNDD);
+                            }
+                        }
+                        mpfr_clear(U); mpfr_clear(d_bnd); mpfr_clear(new_b);
+                    }
+                }
+            }
+        }
+    }
+
+    /* Multivariate d x d Interval Krawczyk in 128-bit MPFR */
+    if (res == 1 && enable_multi_krawczyk && n_eqs >= dim && dim >= 1) {
+        double J0[MAX_EQS_MPFR][MAX_AD_DIM], JTJ[MAX_AD_DIM][MAX_AD_DIM], JTJ_inv[MAX_AD_DIM][MAX_AD_DIM];
+        for (int r = 0; r < n_eqs; ++r) {
+            for (int c = 0; c < dim; ++c) {
+                J0[r][c] = 0.5 * (mpfr_get_d(JF[r][c].lo, MPFR_RNDD) + mpfr_get_d(JF[r][c].hi, MPFR_RNDU));
+            }
+        }
+        for (int i = 0; i < dim; ++i) {
+            for (int j = 0; j < dim; ++j) {
+                double s = 0.0;
+                for (int r = 0; r < n_eqs; ++r) s += J0[r][i] * J0[r][j];
+                JTJ[i][j] = s;
+            }
+        }
+        if (invert_small_matrix_d(dim, JTJ, JTJ_inv)) {
+            MIval C_iv, cf, m_dx, cjf, Mij, Ki, one_iv, zero_iv;
+            miv_init(&C_iv); miv_init(&cf); miv_init(&m_dx); miv_init(&cjf);
+            miv_init(&Mij); miv_init(&Ki); miv_init(&one_iv); miv_init(&zero_iv);
+            miv_set_pt_d(&one_iv, 1.0); miv_set_pt_d(&zero_iv, 0.0);
+            for (int i = 0; i < dim && res == 1; ++i) {
+                double Crow[MAX_EQS_MPFR];
+                for (int r = 0; r < n_eqs; ++r) {
+                    double s = 0.0;
+                    for (int j = 0; j < dim; ++j) s += JTJ_inv[i][j] * J0[r][j];
+                    Crow[r] = s;
+                }
+                miv_set_pt_d(&cf, 0.0);
+                for (int r = 0; r < n_eqs; ++r) {
+                    miv_set_pt_d(&C_iv, Crow[r]);
+                    miv_mul(&term, &C_iv, &F0[r]);
+                    miv_add(&cf, &cf, &term);
+                }
+                miv_set_pt_d(&m_dx, 0.0);
+                for (int j = 0; j < dim; ++j) {
+                    miv_set_pt_d(&cjf, 0.0);
+                    for (int r = 0; r < n_eqs; ++r) {
+                        miv_set_pt_d(&C_iv, Crow[r]);
+                        miv_mul(&term, &C_iv, &JF[r][j]);
+                        miv_add(&cjf, &cjf, &term);
+                    }
+                    miv_sub(&Mij, (i == j) ? &one_iv : &zero_iv, &cjf);
+                    miv_mul(&term, &Mij, &dx[j]);
+                    miv_add(&m_dx, &m_dx, &term);
+                }
+                miv_sub(&t12, &z0[i], &cf);
+                miv_add(&Ki, &t12, &m_dx);
+                if (!miv_finite(&Ki)) continue;
+                miv_inter(&nv, &X_new[i], &Ki);
+                if (miv_empty(&nv)) { res = -1; break; }
+                if (miv_finite(&nv)) miv_set(&X_new[i], &nv);
+            }
+            miv_clear(&C_iv); miv_clear(&cf); miv_clear(&m_dx); miv_clear(&cjf);
+            miv_clear(&Mij); miv_clear(&Ki); miv_clear(&one_iv); miv_clear(&zero_iv);
+        }
+    }
+
+    if (res == 1) {
+        miv_set(u_iv, &X_new[0]);
+        for (int k = 0; k < ts->n_used_hinges; ++k) miv_set(&abox->var[ts->used_hinges[k]], &X_new[1 + k]);
+    }
+
+cleanup:
+    for (int k = 0; k < MAX_AD_DIM; ++k) {
+        miv_clear(&X[k]); miv_clear(&z0[k]); miv_clear(&dx[k]); miv_clear(&X_new[k]);
+    }
+    for (int i = 0; i < MAXN; ++i) { dmv_clear(&pos_ad[i]); dmv_clear(&pos_mid[i]); }
+    mab_clear(&mid_abox, g->n_vars);
+    for (int r = 0; r < MAX_EQS_MPFR; ++r) {
+        miv_clear(&F0[r]);
+        for (int c = 0; c < MAX_AD_DIM; ++c) miv_clear(&JF[r][c]);
+    }
+    dm_clear(&u_ad); dm_clear(&dot_ad); dm_clear(&g_ad);
+    miv_clear(&g0); miv_clear(&p1); miv_clear(&p2); miv_clear(&p3); miv_clear(&t12);
+    miv_clear(&E); miv_clear(&term); miv_clear(&Sk); miv_clear(&negSk);
+    miv_clear(&delta_iv); miv_clear(&cand); miv_clear(&nv);
+    return res;
+}
+
+/* ---------------- Track C / M7c Track D: Nested JSON Explicit Split+Contraction Tree Parser & Verifier ---------------- */
+#define MAX_TREE_NODES 32768
+#define MAX_LP_LEAF_DUALS 65536
 enum {
     TNODE_LEAF = 0,
     TNODE_SPLIT_U = 1,
@@ -2926,7 +3907,11 @@ enum {
     TNODE_SPLIT_R3 = 3,
     TNODE_PLACE_HINGE = 4,
     TNODE_LP_LEAF = 5,
-    TNODE_DANZER_BALL = 6
+    TNODE_DANZER_BALL = 6,
+    TNODE_CONTRACT_LP_BOUND = 7,
+    TNODE_CONTRACT_GRAM = 8,
+    TNODE_CONTRACT_KRAWCZYK = 9,
+    TNODE_CONTRACT_EMPTY = 10
 };
 
 typedef struct {
@@ -2934,7 +3919,10 @@ typedef struct {
     int var;
     int arg1;
     int arg2;
+    int arg3;
+    int r3_b;
     double mid;
+    double bnd;
     int left;
     int right;
     uint8_t sigma[17];
@@ -2963,6 +3951,8 @@ static int parse_tree_node(const char **p, ParsedTree *tr) {
     tn->left = -1;
     tn->right = -1;
     tn->mid = NAN;
+    tn->bnd = NAN;
+    tn->arg3 = -1;
 
     while (1) {
         skip_ws(p);
@@ -2993,6 +3983,10 @@ static int parse_tree_node(const char **p, ParsedTree *tr) {
             else if (typ == 'H') tn->kind = TNODE_PLACE_HINGE;
             else if (typ == 'F') tn->kind = TNODE_LP_LEAF;
             else if (typ == 'D') tn->kind = TNODE_DANZER_BALL;
+            else if (typ == 'B') tn->kind = TNODE_CONTRACT_LP_BOUND;
+            else if (typ == 'G') tn->kind = TNODE_CONTRACT_GRAM;
+            else if (typ == 'K') tn->kind = TNODE_CONTRACT_KRAWCZYK;
+            else if (typ == 'E') tn->kind = TNODE_CONTRACT_EMPTY;
             else return -1;
         } else if (key == 'm') {
             char *end = NULL;
@@ -3009,6 +4003,17 @@ static int parse_tree_node(const char **p, ParsedTree *tr) {
             tn->arg1 = (int)strtol(*p, &end, 10);
             if (end == *p) return -1;
             *p = end;
+        } else if (key == 'd') {
+            char *end = NULL;
+            tn->arg3 = (int)strtol(*p, &end, 10);
+            if (end == *p) return -1;
+            *p = end;
+        } else if (key == 'k') {
+            if (**p != '"') return -1;
+            (*p)++;
+            if (strncmp(*p, "gram\"", 5) == 0) { tn->var = 0; *p += 5; }
+            else if (strncmp(*p, "krawczyk\"", 9) == 0) { tn->var = 1; *p += 9; }
+            else return -1;
         } else if (key == 'y') {
             if (**p != '[') return -1;
             (*p)++;
@@ -3053,8 +4058,10 @@ static int parse_tree_node(const char **p, ParsedTree *tr) {
             }
         } else if (key == 'b') {
             char *end = NULL;
-            tn->arg2 = (int)strtol(*p, &end, 10);
+            double v = strtod(*p, &end);
             if (end == *p) return -1;
+            tn->bnd = v;
+            tn->r3_b = (int)v;
             *p = end;
         } else if (key == 'l' || key == 'c') {
             int ch = parse_tree_node(p, tr);
@@ -3075,10 +4082,17 @@ static int parse_tree_node(const char **p, ParsedTree *tr) {
     return (tr->nodes[idx].kind >= 0) ? idx : -1;
 }
 
+static const char *g_last_fail_reason = NULL;
+static void set_fail_reason(const char *r) {
+    if (!g_last_fail_reason) g_last_fail_reason = r;
+}
+
 static int verify_nested_tree_dfs(
     const Graph *g,
     int poly_flags,
     int enable_feedback,
+    int enable_mv_ineq,
+    int enable_krawczyk,
     int allow_danzer_ball,
     int sa,
     int sb,
@@ -3086,26 +4100,31 @@ static int verify_nested_tree_dfs(
     const MAngleBox *abox_in,
     uint32_t placed_in,
     const MVec3 pos_in[MAXN],
+    const TapeState *ts_in,
     int r3_w, int r3_a, int r3_b, int r3_sign,
     const ParsedTree *tr,
     int idx,
     int depth)
 {
-    if (idx < 0 || idx >= tr->count || depth > 40) return 0;
+    if (idx < 0 || idx >= tr->count || depth > 64) return 0;
     const ParsedTreeNode *tn = &tr->nodes[idx];
+
+    MIval u_cur;
+    miv_init(&u_cur);
+    miv_set(&u_cur, u_iv);
 
     MAngleBox abox;
     mab_init(&abox, g->n_vars);
     mab_copy(&abox, abox_in, g->n_vars);
 
     /* 1. Propagate angles in 128-bit MPFR */
-    int pa_rc = propagate_mangles(g, u_iv, poly_flags, &abox);
+    int pa_rc = propagate_mangles(g, &u_cur, poly_flags, &abox);
     if (pa_rc == -1) {
-        /* 128-bit MPFR already proved this sub-box mathematically empty! */
+        miv_clear(&u_cur);
         mab_clear(&abox, g->n_vars);
         return 1;
     }
-    if (pa_rc == 0) { mab_clear(&abox, g->n_vars); return 0; }
+    if (pa_rc == 0) { miv_clear(&u_cur); mab_clear(&abox, g->n_vars); return 0; }
 
     /* 2. Prepare 3D state (seed v0, v1 if placed_in == 0) */
     MVec3 pos[MAXN];
@@ -3114,13 +4133,16 @@ static int verify_nested_tree_dfs(
         if ((placed_in >> i) & 1U) mvec_set(&pos[i], &pos_in[i]);
     }
     uint32_t placed = placed_in;
+    TapeState ts;
+    if (placed == 0) memset(&ts, 0, sizeof(ts));
+    else ts = *ts_in;
     int ok = 0;
 
     if (placed == 0) {
         MIval one, u2, om_u2, s_u;
         miv_init(&one); miv_init(&u2); miv_init(&om_u2); miv_init(&s_u);
         miv_set_pt_d(&one, 1.0);
-        miv_sqr(&u2, u_iv);
+        miv_sqr(&u2, &u_cur);
         miv_sub(&om_u2, &one, &u2);
         int sq_rc = miv_sqrt(&s_u, &om_u2);
         if (sq_rc == -1) {
@@ -3133,7 +4155,7 @@ static int verify_nested_tree_dfs(
             goto cleanup;
         }
         miv_set_pt_d(&pos[sa].x, 0.0); miv_set_pt_d(&pos[sa].y, 0.0); miv_set_pt_d(&pos[sa].z, 1.0);
-        miv_set(&pos[sb].x, &s_u); miv_set_pt_d(&pos[sb].y, 0.0); miv_set(&pos[sb].z, u_iv);
+        miv_set(&pos[sb].x, &s_u); miv_set_pt_d(&pos[sb].y, 0.0); miv_set(&pos[sb].z, &u_cur);
         placed = (1U << sa) | (1U << sb);
         miv_clear(&one); miv_clear(&u2); miv_clear(&om_u2); miv_clear(&s_u);
     }
@@ -3141,7 +4163,7 @@ static int verify_nested_tree_dfs(
     /* Apply R3 branch placement if arriving from TNODE_SPLIT_R3 */
     if (r3_w >= 0) {
         MVec3 pw; mvec_init(&pw);
-        int r3_rc = place_two_circle_3d_mpfr(&pw, u_iv, &pos[r3_a], &pos[r3_b], r3_sign);
+        int r3_rc = place_two_circle_3d_mpfr(&pw, &u_cur, &pos[r3_a], &pos[r3_b], r3_sign);
         if (r3_rc == -1) {
             mvec_clear(&pw);
             ok = 1;
@@ -3150,11 +4172,15 @@ static int verify_nested_tree_dfs(
         if (r3_rc != 1) { mvec_clear(&pw); goto cleanup; }
         mvec_set(&pos[r3_w], &pw);
         placed |= (1U << r3_w);
+        if (ts.tape_len < MAX_TAPE_STEPS) {
+            PlaceStep ps = {PSTEP_TWO_CIRCLE, (uint8_t)r3_w, (uint8_t)r3_a, (uint8_t)r3_b, (uint8_t)(r3_sign >= 0 ? 1 : 0)};
+            ts.tape[ts.tape_len++] = ps;
+        }
         mvec_clear(&pw);
     }
 
     /* 3. Rigid 3D propagation (zero search!) */
-    int p3_rc = propagate_3d_mpfr(g, u_iv, poly_flags, &placed, pos);
+    int p3_rc = propagate_3d_mpfr(g, &u_cur, poly_flags, &placed, pos, &ts);
     if (p3_rc == -1) {
         ok = 1;
         goto cleanup;
@@ -3163,7 +4189,7 @@ static int verify_nested_tree_dfs(
 
     /* 3b. Track B2: 3D-to-angle feedback contraction (when enabled in cert) */
     if (enable_feedback) {
-        int fb_rc = feedback_3d_to_angles_mpfr(g, u_iv, poly_flags, placed, pos, &abox);
+        int fb_rc = feedback_3d_to_angles_mpfr(g, &u_cur, poly_flags, placed, pos, &abox);
         if (fb_rc == -1) {
             ok = 1;
             goto cleanup;
@@ -3173,61 +4199,178 @@ static int verify_nested_tree_dfs(
 
     /* 4. Dispatch by explicit tree node kind (ZERO search!) */
     if (tn->kind == TNODE_LEAF) {
-        /* If neither angle propagation nor rigid 3D refuted this leaf, it FAILS! */
         ok = 0;
+        set_fail_reason("leaf_not_refuted");
     } else if (tn->kind == TNODE_LP_LEAF) {
-        /* Track B3: 100% exact GMP mpq_t Farkas dual check on the node's tightened abox! */
-        ok = verify_s1_exact_mpq(g, u_iv, &tr->duals[tn->arg1], tn->arg2, poly_flags, &abox);
+        ok = verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &abox);
+        if (!ok) set_fail_reason("lp_leaf_farkas_failed");
     } else if (tn->kind == TNODE_DANZER_BALL) {
-        /* Track C4: 128-bit MPFR Danzer N=17 Gram-ball closure check (<= 1/2000000) */
-        ok = allow_danzer_ball ? check_danzer_gram_ball_mpfr(g, placed, pos, tn->sigma) : 0;
+        if (!allow_danzer_ball) {
+            ok = 0;
+            set_fail_reason("danzer_ball_not_allowed");
+        } else {
+            ok = check_danzer_gram_ball_mpfr(g, placed, pos, tn->sigma);
+            if (!ok) set_fail_reason("danzer_ball_check_failed");
+        }
+    } else if (tn->kind == TNODE_CONTRACT_LP_BOUND) {
+        int vi = tn->var, dir = tn->arg3;
+        if (vi >= 0 && vi < g->n_vars && (dir == 0 || dir == 1) && isfinite(tn->bnd) && tn->left >= 0) {
+            mpfr_t bnd_mp; mpfr_init2(bnd_mp, PREC);
+            mpfr_set_d(bnd_mp, tn->bnd, MPFR_RNDN);
+            if (dir == 0) {
+                /* Refute [lo, bnd], tighten lo -> bnd */
+                if (mpfr_cmp(bnd_mp, abox.var[vi].lo) <= 0) {
+                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                                sa, sb, &u_cur, &abox, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
+                } else if (mpfr_cmp(bnd_mp, abox.var[vi].hi) >= 0) {
+                    ok = verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &abox);
+                    if (!ok) set_fail_reason("obbt_farkas_failed");
+                } else {
+                    MAngleBox probe, child;
+                    mab_init(&probe, g->n_vars); mab_init(&child, g->n_vars);
+                    mab_copy(&probe, &abox, g->n_vars); mab_copy(&child, &abox, g->n_vars);
+                    mpfr_set(probe.var[vi].hi, bnd_mp, MPFR_RNDU);
+                    mpfr_set(child.var[vi].lo, bnd_mp, MPFR_RNDD);
+                    if (verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &probe)) {
+                        ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                                    sa, sb, &u_cur, &child, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
+                    } else {
+                        set_fail_reason("obbt_farkas_failed");
+                    }
+                    mab_clear(&probe, g->n_vars); mab_clear(&child, g->n_vars);
+                }
+            } else {
+                /* dir == 1: Refute [bnd, hi], tighten hi -> bnd */
+                if (mpfr_cmp(bnd_mp, abox.var[vi].hi) >= 0) {
+                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                                sa, sb, &u_cur, &abox, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
+                } else if (mpfr_cmp(bnd_mp, abox.var[vi].lo) <= 0) {
+                    ok = verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &abox);
+                    if (!ok) set_fail_reason("obbt_farkas_failed");
+                } else {
+                    MAngleBox probe, child;
+                    mab_init(&probe, g->n_vars); mab_init(&child, g->n_vars);
+                    mab_copy(&probe, &abox, g->n_vars); mab_copy(&child, &abox, g->n_vars);
+                    mpfr_set(probe.var[vi].lo, bnd_mp, MPFR_RNDD);
+                    mpfr_set(child.var[vi].hi, bnd_mp, MPFR_RNDU);
+                    if (verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &probe)) {
+                        ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                                    sa, sb, &u_cur, &child, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
+                    } else {
+                        set_fail_reason("obbt_farkas_failed");
+                    }
+                    mab_clear(&probe, g->n_vars); mab_clear(&child, g->n_vars);
+                }
+            }
+            mpfr_clear(bnd_mp);
+        } else {
+            set_fail_reason("obbt_invalid_params");
+        }
+    } else if (tn->kind == TNODE_CONTRACT_GRAM) {
+        if (tn->left >= 0) {
+            int grc = contract_gram_mpfr(g, poly_flags, &u_cur, &abox, placed, pos);
+            if (grc == -1) ok = 1;
+            else if (grc == 1) {
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &abox, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
+            } else {
+                set_fail_reason("gram_contraction_inconclusive");
+            }
+        } else {
+            set_fail_reason("gram_contraction_invalid");
+        }
+    } else if (tn->kind == TNODE_CONTRACT_KRAWCZYK) {
+        if (tn->left >= 0) {
+            int krc = contract_krawczyk_mpfr(g, sa, sb, &u_cur, &abox, &ts, enable_mv_ineq, enable_krawczyk);
+            if (krc == -1) ok = 1;
+            else if (krc == 1) {
+                TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
+            } else {
+                set_fail_reason("krawczyk_contraction_inconclusive");
+            }
+        } else {
+            set_fail_reason("krawczyk_contraction_invalid");
+        }
+    } else if (tn->kind == TNODE_CONTRACT_EMPTY) {
+        if (tn->var == 0) {
+            ok = (contract_gram_mpfr(g, poly_flags, &u_cur, &abox, placed, pos) == -1) ? 1 : 0;
+            if (!ok) set_fail_reason("contract_empty_gram_not_empty");
+        } else if (tn->var == 1) {
+            ok = (contract_krawczyk_mpfr(g, sa, sb, &u_cur, &abox, &ts, enable_mv_ineq, enable_krawczyk) == -1) ? 1 : 0;
+            if (!ok) set_fail_reason("contract_empty_krawczyk_not_empty");
+        } else {
+            set_fail_reason("contract_empty_invalid_kind");
+        }
     } else if (tn->kind == TNODE_SPLIT_U) {
         if (isfinite(tn->mid) && tn->left >= 0 && tn->right >= 0) {
             mpfr_t mid_mp; mpfr_init2(mid_mp, PREC);
             mpfr_set_d(mid_mp, tn->mid, MPFR_RNDN);
-            if (mpfr_cmp(mid_mp, u_iv->lo) > 0 && mpfr_cmp(mid_mp, u_iv->hi) < 0) {
+            TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
+            if (mpfr_cmp(mid_mp, u_cur.lo) <= 0) {
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
+            } else if (mpfr_cmp(mid_mp, u_cur.hi) >= 0) {
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
+            } else {
                 MIval ul, ur; miv_init(&ul); miv_init(&ur);
-                mpfr_set(ul.lo, u_iv->lo, MPFR_RNDD); mpfr_set(ul.hi, mid_mp, MPFR_RNDU);
-                mpfr_set(ur.lo, mid_mp, MPFR_RNDD); mpfr_set(ur.hi, u_iv->hi, MPFR_RNDU);
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, &ul, &abox, 0, pos, -1, -1, -1, 0, tr, tn->left, depth + 1)
-                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, &ur, &abox, 0, pos, -1, -1, -1, 0, tr, tn->right, depth + 1);
+                mpfr_set(ul.lo, u_cur.lo, MPFR_RNDD); mpfr_set(ul.hi, mid_mp, MPFR_RNDU);
+                mpfr_set(ur.lo, mid_mp, MPFR_RNDD); mpfr_set(ur.hi, u_cur.hi, MPFR_RNDU);
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &ul, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->left, depth + 1)
+                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &ur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
                 miv_clear(&ul); miv_clear(&ur);
             }
             mpfr_clear(mid_mp);
+        } else {
+            set_fail_reason("split_u_invalid");
         }
     } else if (tn->kind == TNODE_SPLIT_ANG) {
         if (tn->var >= 0 && tn->var < g->n_vars && isfinite(tn->mid) && tn->left >= 0 && tn->right >= 0) {
             mpfr_t mid_mp; mpfr_init2(mid_mp, PREC);
             mpfr_set_d(mid_mp, tn->mid, MPFR_RNDN);
             uint32_t child_placed = tn->arg1 ? 0 : placed;
+            TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
+            const TapeState *child_ts = tn->arg1 ? &empty_ts : &ts;
             if (mpfr_cmp(mid_mp, abox.var[tn->var].lo) <= 0) {
-                /* Tighter MPFR lower bound already eliminates left half; right child covers entire interval */
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, u_iv, &abox, child_placed, pos, -1, -1, -1, 0, tr, tn->right, depth + 1);
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &abox, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
             } else if (mpfr_cmp(mid_mp, abox.var[tn->var].hi) >= 0) {
-                /* Tighter MPFR upper bound already eliminates right half; left child covers entire interval */
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, u_iv, &abox, child_placed, pos, -1, -1, -1, 0, tr, tn->left, depth + 1);
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &abox, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
             } else {
                 MAngleBox bl, br;
                 mab_init(&bl, g->n_vars); mab_init(&br, g->n_vars);
                 mab_copy(&bl, &abox, g->n_vars); mab_copy(&br, &abox, g->n_vars);
                 mpfr_set(bl.var[tn->var].hi, mid_mp, MPFR_RNDU);
                 mpfr_set(br.var[tn->var].lo, mid_mp, MPFR_RNDD);
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, u_iv, &bl, child_placed, pos, -1, -1, -1, 0, tr, tn->left, depth + 1)
-                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, u_iv, &br, child_placed, pos, -1, -1, -1, 0, tr, tn->right, depth + 1);
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &bl, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->left, depth + 1)
+                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                            sa, sb, &u_cur, &br, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
                 mab_clear(&bl, g->n_vars); mab_clear(&br, g->n_vars);
             }
             mpfr_clear(mid_mp);
+        } else {
+            set_fail_reason("split_ang_invalid");
         }
     } else if (tn->kind == TNODE_SPLIT_R3) {
-        int w = tn->var, a = tn->arg1, b = tn->arg2;
+        int w = tn->var, a = tn->arg1, b = tn->r3_b;
         if ((poly_flags & PF_P3_R3_CLOSE) &&
             w >= 0 && w < g->n && a >= 0 && a < g->n && b >= 0 && b < g->n && a != b &&
             !((placed >> w) & 1U) && ((placed >> a) & 1U) && ((placed >> b) & 1U) &&
             ((g->adj_mask[w] >> a) & 1U) && ((g->adj_mask[w] >> b) & 1U) &&
             tn->left >= 0 && tn->right >= 0)
         {
-            ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, u_iv, &abox, placed, pos, w, a, b, +1, tr, tn->left, depth + 1)
-              && verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, u_iv, &abox, placed, pos, w, a, b, -1, tr, tn->right, depth + 1);
+            ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                        sa, sb, &u_cur, &abox, placed, pos, &ts, w, a, b, +1, tr, tn->left, depth + 1)
+              && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                        sa, sb, &u_cur, &abox, placed, pos, &ts, w, a, b, -1, tr, tn->right, depth + 1);
+        } else {
+            set_fail_reason("split_r3_invalid");
         }
     } else if (tn->kind == TNODE_PLACE_HINGE) {
         int fid = tn->var, t = tn->arg1;
@@ -3239,18 +4382,34 @@ static int verify_nested_tree_dfs(
             int vi = g->face_var_idx[fid][t];
             if (((placed >> a) & 1U) && ((placed >> b) & 1U) && !((placed >> w) & 1U) && vi >= 0) {
                 MVec3 pw; mvec_init(&pw);
-                if (place_hinge_3d_mpfr(&pw, u_iv, &pos[a], &pos[b], &abox.var[vi])) {
+                if (place_hinge_3d_mpfr(&pw, &u_cur, &pos[a], &pos[b], &abox.var[vi])) {
                     mvec_set(&pos[w], &pw);
                     uint32_t pl2 = placed | (1U << w);
-                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, allow_danzer_ball, sa, sb, u_iv, &abox, pl2, pos, -1, -1, -1, 0, tr, tn->left, depth + 1);
+                    TapeState ts2 = ts;
+                    if (ts2.tape_len < MAX_TAPE_STEPS) {
+                        PlaceStep ps = {PSTEP_HINGE, (uint8_t)w, (uint8_t)a, (uint8_t)b, (uint8_t)vi};
+                        ts2.tape[ts2.tape_len++] = ps;
+                    }
+                    int already = 0;
+                    for (int k = 0; k < ts2.n_used_hinges; ++k) if (ts2.used_hinges[k] == vi) { already = 1; break; }
+                    if (!already && ts2.n_used_hinges < MAX_AD_DIM - 1) ts2.used_hinges[ts2.n_used_hinges++] = vi;
+                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                                                sa, sb, &u_cur, &abox, pl2, pos, &ts2, -1, -1, -1, 0, tr, tn->left, depth + 1);
+                } else {
+                    set_fail_reason("place_hinge_failed");
                 }
                 mvec_clear(&pw);
+            } else {
+                set_fail_reason("place_hinge_invalid");
             }
+        } else {
+            set_fail_reason("place_hinge_invalid");
         }
     }
 
 cleanup:
     for (int i = 0; i < MAXN; ++i) mvec_clear(&pos[i]);
+    miv_clear(&u_cur);
     mab_clear(&abox, g->n_vars);
     return ok;
 }
@@ -3359,10 +4518,20 @@ int main(int argc, char **argv) {
     FILE *fp = fopen(path, "r");
     if (!fp) { fprintf(stderr, "cannot open %s\n", path); return 2; }
 
-    static char line[1 << 20];
+    static char line[1 << 23];
     static YPair yp[MAX_LP_ROWS];
     static ParsedTree ptree;
     Graph g;
+
+    #define MAX_FAIL_SAMPLES 100
+    typedef struct {
+        int cert_index;
+        char stage[64];
+        char pc_hex[256];
+        const char *reason;
+    } FailSample;
+    static FailSample fail_samples[MAX_FAIL_SAMPLES];
+    int n_fail_samples = 0;
 
     int total = 0, passed = 0, failed = 0;
     int st_tot[7] = {0}, st_pass[7] = {0}, st_fail[7] = {0};
@@ -3376,9 +4545,10 @@ int main(int argc, char **argv) {
         double t0 = now_ms();
         total++;
 
-        char stage[64], pc_hex[1024];
+        char stage[64] = "unknown", pc_hex[1024] = "";
         double ulo = 0, uhi = 0;
         int ok = 0, s_idx = 0;
+        g_last_fail_reason = NULL;
 
         if (extract_str_field(line, "stage", stage, sizeof(stage)) &&
             extract_str_field(line, "pc_hex", pc_hex, sizeof(pc_hex)) &&
@@ -3388,23 +4558,36 @@ int main(int argc, char **argv) {
                 s_idx = 0;
                 int k_rat = (g.n < 17) ? (17 - g.n) : 0;
                 ok = (k_rat > 0 && g.f_cnt[7] == 0 && g.f_cnt[6] < k_rat) ? 1 : 0;
+                if (!ok) set_fail_reason("s0_rattler_cap_failed");
             } else if (extract_u_field(line, &ulo, &uhi)) {
                 MIval u_iv;
                 miv_init(&u_iv);
                 miv_set_d(&u_iv, ulo, uhi);
                 if (check_u_enclosure_strict(&g, &u_iv)) {
-                    int poly_flags = 0, feedback = 0;
+                    int poly_flags = 0, feedback = 0, mv_ineq = 0, krawczyk = 0;
                     extract_int_field(line, "poly_flags", &poly_flags);
                     extract_int_field(line, "feedback", &feedback);
+                    extract_int_field(line, "mv_ineq", &mv_ineq);
+                    extract_int_field(line, "krawczyk", &krawczyk);
 
                     if (strcmp(stage, "S1_angle_lp") == 0) {
                         s_idx = 1;
                         int n_yp = extract_y_field(line, yp, MAX_LP_ROWS);
-                        if (n_yp >= 0) ok = verify_s1_exact_mpq(&g, &u_iv, yp, n_yp, poly_flags, NULL);
+                        if (n_yp >= 0) {
+                            ok = verify_s1_exact_mpq(&g, &u_iv, yp, n_yp, poly_flags, NULL);
+                            if (!ok) set_fail_reason("s1_farkas_failed");
+                        } else {
+                            set_fail_reason("s1_y_parse_failed");
+                        }
                     } else if (strcmp(stage, "S2_interval_prop") == 0) {
                         s_idx = 2;
                         int us = 3;
-                        if (extract_int_field(line, "u_splits", &us)) ok = verify_s2_mpfr(&g, &u_iv, poly_flags, us);
+                        if (extract_int_field(line, "u_splits", &us)) {
+                            ok = verify_s2_mpfr(&g, &u_iv, poly_flags, us);
+                            if (!ok) set_fail_reason("s2_prop_failed");
+                        } else {
+                            set_fail_reason("s2_missing_u_splits");
+                        }
                     } else if (strcmp(stage, "S3_rigid_3d_ia") == 0 || strcmp(stage, "S3_bnb_3d_ia") == 0 ||
                                strcmp(stage, "S3_tree_3d_ia") == 0 || strcmp(stage, "S3_danzer_ball_tree") == 0) {
                         int allow_danzer = 0;
@@ -3428,35 +4611,62 @@ int main(int argc, char **argv) {
                                 init_mangle_box(&g, &u_iv, &root_box);
                                 MVec3 dummy_pos[MAXN];
                                 for (int i = 0; i < MAXN; ++i) mvec_init(&dummy_pos[i]);
-                                ok = verify_nested_tree_dfs(&g, poly_flags, feedback, allow_danzer, sa, sb, &u_iv, &root_box, 0, dummy_pos,
+                                TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
+                                ok = verify_nested_tree_dfs(&g, poly_flags, feedback, mv_ineq, krawczyk, allow_danzer, sa, sb, &u_iv, &root_box, 0, dummy_pos, &empty_ts,
                                                             -1, -1, -1, 0, &ptree, root_idx, 0);
                                 for (int i = 0; i < MAXN; ++i) mvec_clear(&dummy_pos[i]);
                                 mab_clear(&root_box, g.n_vars);
+                                if (!ok) set_fail_reason("tree_verification_failed");
+                            } else {
+                                set_fail_reason("tree_parse_error");
                             }
                         } else if (strcmp(stage, "S3_tree_3d_ia") != 0 && strcmp(stage, "S3_danzer_ball_tree") != 0) {
                             int nodes = 128;
                             extract_int_field(line, "nodes", &nodes);
                             if (extract_seed_field(line, &sa, &sb)) {
                                 ok = verify_s3_v1_mpfr(&g, &u_iv, poly_flags, sa, sb, nodes);
+                                if (!ok) set_fail_reason("s3_v1_failed");
+                            } else {
+                                set_fail_reason("s3_missing_seed");
                             }
+                        } else {
+                            set_fail_reason("s3_missing_tree_or_seed");
                         }
+                    } else {
+                        set_fail_reason("unknown_stage");
                     }
+                } else {
+                    set_fail_reason("u_enclosure_failed");
                 }
                 miv_clear(&u_iv);
+            } else {
+                set_fail_reason("u_field_parse_failed");
             }
+        } else {
+            set_fail_reason("header_or_pc_decode_failed");
         }
 
         double dt = now_ms() - t0;
         st_tot[s_idx]++;
         st_ms[s_idx] += dt;
         if (ok) { passed++; st_pass[s_idx]++; }
-        else { failed++; st_fail[s_idx]++; }
+        else {
+            failed++; st_fail[s_idx]++;
+            if (n_fail_samples < MAX_FAIL_SAMPLES) {
+                fail_samples[n_fail_samples].cert_index = total - 1;
+                snprintf(fail_samples[n_fail_samples].stage, sizeof(fail_samples[n_fail_samples].stage), "%s", stage);
+                snprintf(fail_samples[n_fail_samples].pc_hex, sizeof(fail_samples[n_fail_samples].pc_hex), "%.255s", pc_hex);
+                fail_samples[n_fail_samples].reason = g_last_fail_reason ? g_last_fail_reason : "unspecified";
+                n_fail_samples++;
+            }
+        }
     }
     fclose(fp);
     double wall_ms = now_ms() - t_start;
 
     printf("{\n");
     printf("  \"verifier\": \"strict_mpfr_128bit_and_exact_gmp_mpq\",\n");
+    printf("  \"verifier_version\": \"m2-strict-mpfr-v4.1\",\n");
     printf("  \"total_checked\": %d,\n", total);
     printf("  \"passed\": %d,\n", passed);
     printf("  \"failed\": %d,\n", failed);
@@ -3472,7 +4682,14 @@ int main(int argc, char **argv) {
                st_ms[i], st_ms[i] / (double)st_tot[i]);
         first = 0;
     }
-    printf("  }\n");
+    printf("  },\n");
+    printf("  \"failures\": [");
+    for (int i = 0; i < n_fail_samples; ++i) {
+        printf("%s{\"cert_index\": %d, \"stage\": \"%s\", \"pc_hex\": \"%s\", \"reason\": \"%s\"}",
+               i == 0 ? "" : ", ", fail_samples[i].cert_index, fail_samples[i].stage,
+               fail_samples[i].pc_hex, fail_samples[i].reason);
+    }
+    printf("]\n");
     printf("}\n");
     return (failed == 0) ? 0 : 1;
 }
