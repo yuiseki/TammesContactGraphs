@@ -9,7 +9,7 @@ M7b Track B introduces a dedicated second-pass certified residual solver (`scrip
 Every refutation emitted by `m7b_residual_solver` must satisfy three strict invariants:
 1. **Zero Soundness Compromise**: No heuristic pruning, no unverified floating-point acceptance, and no Danzer-ball pruning without an explicit opt-in (`--danzer-ball`). Every closed graph emits a machine-checkable `m2-v3.0` certificate.
 2. **Independent Re-Verification**: Every emitted certificate is re-checked from scratch by `verify_m2_strict_mpfr` using 128-bit MPFR outward-rounded interval arithmetic (`MPFR_RNDD` / `MPFR_RNDU`) and exact GMP arbitrary-precision rationals (`mpq_t`).
-3. **Positive Control Preservation**: All 36 convex-at-$X_D$ spanning subgraphs of the Danzer 17-point contact graph (`build/danzer_36_convex.pc`) must produce **0 / 36** refutations when `--danzer-ball` is disabled.
+3. **Positive Control Preservation**: All 40 convex-at-$X_D$ spanning subgraphs of the Danzer 17-point contact graph (`build/danzer_36_convex.pc`, regenerated deterministically by `scripts/classify_danzer_subgraphs.py` via exact rational interval arithmetic) must produce **0 / 40** refutations when `--danzer-ball` is disabled.
 
 ---
 
@@ -82,7 +82,8 @@ Across all 7 Track A strata plus a brand-new disjoint `n=17` unseen holdout (`n1
 | **Total** | **1,082,089** | **31,624** | **13,517** | — | **18,107** | — | **13,517 / 13,517 (100%)** |
 
 - **Zero generalization gap**: The brand-new unseen holdout (`-16.13%`, `98.61%` overall certified) matches `n17_dev_sample` (`-17.29%`) and `n17_unseen_holdout_m7a` (`-15.49%`) within sampling variance.
-- **Positive control**: **0 / 36** of `build/danzer_36_convex.pc` were refuted (`36 / 36` preserved as unresolved with `--danzer-ball` OFF).
+- **Positive control**: **0 / 40** of `build/danzer_36_convex.pc` (exact rational interval convexity, `results/m7b_danzer_subgraphs.json`) were refuted (`40 / 40` preserved as unresolved with `--danzer-ball` OFF).
+- **Pre-merge soundness repair re-verification**: All **13,517 / 13,517** emitted M7b certificates across all 8 strata were independently re-verified by the repaired 128-bit MPFR + exact GMP `mpq_t` verifier (`results/m7b_residual_pilot_repaired.json`, preserving `results/m7b_residual_pilot.json` untouched as historical record).
 
 ---
 
@@ -92,4 +93,4 @@ Projected to the full E2 survivor space (`186.26M` graphs) using `n17_unseen_hol
 - Total remaining residuals drop from `3.412M` to **`2.856M`** (`-16.30%`, `98.4665%` overall certified).
 - `n=13` (`107` left) and `n=14` (`1,590` left) are nearly closed, and `n=15` is cut by more than half (`37,983` left).
 - However, **`n=16` (`442,007` left) and `n=17` (`2,374,629` left)** still account for **98.6%** of all remaining residuals.
-- The bottleneck on these remaining `n=16, 17` graphs is that pure dihedral bisection without **interval-Newton / Krawczyk contraction** or **global spherical triangle-inequality / 4-point Cayley-Menger propagation** stalls on 2–3 DOF flexible linkages within the 50 ms / 1024-node budget. Addressing this contraction gap (and closing the 36 Danzer spanning subgraphs globally into $\delta_{\mathrm{Gram}}$) is the exact target for M7c.
+- The bottleneck on these remaining `n=16, 17` graphs is that pure dihedral bisection without **interval-Newton / Krawczyk contraction** or **global spherical triangle-inequality / 4-point Cayley-Menger propagation** stalls on 2–3 DOF flexible linkages within the 50 ms / 1024-node budget. Addressing this contraction gap (and closing the 40 Danzer spanning subgraphs globally into $\delta_{\mathrm{Gram}}$) is the exact target for M7c.

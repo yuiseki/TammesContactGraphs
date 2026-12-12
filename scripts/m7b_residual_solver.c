@@ -1478,8 +1478,8 @@ static int s3_dfs(S3Ctx *ctx, BnBNode nd, int r3_placed_w, int r3_a, int r3_b, i
 static int s3_split_refine(S3Ctx *ctx, const BnBNode *nd) {
     if (nd->depth >= ctx->max_depth) return -1;
     const Graph *g = ctx->g;
-    double min_ang = ctx->enable_danzer_ball ? 1e-7 : 1e-4;
-    double min_u   = ctx->enable_danzer_ball ? 1e-8 : 1e-5;
+    double min_ang = ctx->enable_danzer_ball ? 1e-10 : 1e-4;
+    double min_u   = ctx->enable_danzer_ball ? 1e-13 : 1e-5;
 
     int wv = -1; double ww = min_ang;
     for (int i = 0; i < nd->n_used_hinges; ++i) {
@@ -1487,12 +1487,6 @@ static int s3_split_refine(S3Ctx *ctx, const BnBNode *nd) {
         if (v < 0 || v >= g->n_vars) continue;
         double w = nd->abox.var[v].hi - nd->abox.var[v].lo;
         if (w > ww) { ww = w; wv = v; }
-    }
-    if (wv < 0 && ctx->enable_danzer_ball) {
-        for (int v = 0; v < g->n_vars; ++v) {
-            double w = nd->abox.var[v].hi - nd->abox.var[v].lo;
-            if (w > ww) { ww = w; wv = v; }
-        }
     }
     double uw = nd->u.hi - nd->u.lo;
     if (wv >= 0 && (ww >= 4.0 * uw || uw <= min_u)) {

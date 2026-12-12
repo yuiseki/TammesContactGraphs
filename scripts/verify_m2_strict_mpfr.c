@@ -1193,30 +1193,45 @@ static int run_verify_6gon_lemmas(void) {
 }
 
 /* ---------------- Track D: Independent 128-bit MPFR Proof of cap(6-gon) <= 1 ----------------
- * Proves that for all u in [3/5, 628094415072/10^12], any two spherical disks D(p, t), D(q, t)
- * at center distance d >= t = acos(u) have convex-hull perimeter:
- *   P_hull(u) = 2*acos((u^2 + u - 1)/u^2) + 4*sqrt(1 - u^2)*acos((1 - u)/u) > 6*t(u).
- * Since dP_hull/dd = (cos d + cos 2t) / (cos(d/2)*sqrt(cos^2 t - sin^2(d/2))) >= 0 for d in [t, pi-2t],
- * and any convex spherical 6-gon containing 2 rattlers contains conv(D(p,t) U D(q,t)),
- * Cauchy-Crofton perimeter monotonicity yields 6t >= P_hull(d) >= P_hull(t) > 6t, contradiction! */
+ * Rigorously repaired (P0): a rattler p in int(F) separated by >= t from every boundary vertex
+ * has distance >= h(t) = acos(cos(t) / cos(t/2)) from EVERY boundary edge of length t
+ * (hence D(p, h(t)) subseteq F, and h(t) > t/2 so D(p, t/2) subset D(p, h(t)) subseteq F).
+ * For any two rattlers p, q in int(F) with d = d_{S^2}(p, q) >= t:
+ *   - Since perim(F) = 6t < 2*pi, F lies in an open hemisphere, so d + 2*h(t) < pi.
+ *   - The spherical convex hull conv_{S^2}(D(p, h) U D(q, h)) has exact perimeter:
+ *       P(h, d) = 2*acos((cos(d) - sin^2(h)) / cos^2(h)) + 4*sin(h)*acos(tan(h)*tan(d/2))
+ *     with dP/dd = 2*sqrt(cos^2(h) - sin^2(d/2)) / cos(d/2) > 0 on (0, pi - 2h).
+ *   - By Cauchy-Crofton monotonicity for nested spherical convex bodies:
+ *       6*t >= P(h(t), d) >= P(h(t), t).
+ * This function certifies in 128-bit outward-rounded MPFR across 256 subintervals of
+ * u in [3/5, 628094415072/10^12] that:
+ *   (1) 6*t < 2*pi, (2) t + 2*h(t) < pi, (3) h(t) > t/2,
+ *   (4) both acos arguments lie strictly inside their open domains, and
+ *   (5) P(h(t), t) - 6*t > 0 everywhere on the domain. */
 static int run_verify_rattler_lemmas(void) {
     double t0 = now_ms();
     const int NSUB = 256;
     mpq_t q; mpq_init(q);
-    mpfr_t u_start, u_end, span, min_margin, u_lo, u_hi;
+    mpfr_t u_start, u_end, span, min_margin, max_t_plus_2h, u_lo, u_hi;
     mpfr_init2(u_start, PREC); mpfr_init2(u_end, PREC); mpfr_init2(span, PREC);
-    mpfr_init2(min_margin, PREC); mpfr_init2(u_lo, PREC); mpfr_init2(u_hi, PREC);
+    mpfr_init2(min_margin, PREC); mpfr_init2(max_t_plus_2h, PREC);
+    mpfr_init2(u_lo, PREC); mpfr_init2(u_hi, PREC);
     mpq_set_ui(q, 3, 5); mpfr_set_q(u_start, q, MPFR_RNDD);
     mpq_set_ui(q, 628094415072ULL, 1000000000000ULL); mpfr_set_q(u_end, q, MPFR_RNDU);
     mpq_clear(q);
     mpfr_sub(span, u_end, u_start, MPFR_RNDU);
     mpfr_set_d(min_margin, 100.0, MPFR_RNDN);
+    mpfr_set_d(max_t_plus_2h, 0.0, MPFR_RNDN);
 
-    MIval u_iv, one, u2, num1, r1, phi, num2, r2, beta, om_u2, sin_t, term1, term2, p_hull, t_iv, perim6, diff;
-    miv_init(&u_iv); miv_init(&one); miv_init(&u2); miv_init(&num1); miv_init(&r1);
-    miv_init(&phi); miv_init(&num2); miv_init(&r2); miv_init(&beta); miv_init(&om_u2);
-    miv_init(&sin_t); miv_init(&term1); miv_init(&term2); miv_init(&p_hull);
-    miv_init(&t_iv); miv_init(&perim6); miv_init(&diff);
+    MIval u_iv, one, t_iv, half_t, cos_ht, sin_ht, cos_h, h_iv, two_h, t_plus_2h;
+    MIval cos_h_sq, sin_h_sq, sin_h, num1, arg1, phi, tan_h, tan_ht, arg2, beta;
+    MIval term1, term2, p_hull, perim6, diff;
+    miv_init(&u_iv); miv_init(&one); miv_init(&t_iv); miv_init(&half_t);
+    miv_init(&cos_ht); miv_init(&sin_ht); miv_init(&cos_h); miv_init(&h_iv);
+    miv_init(&two_h); miv_init(&t_plus_2h); miv_init(&cos_h_sq); miv_init(&sin_h_sq);
+    miv_init(&sin_h); miv_init(&num1); miv_init(&arg1); miv_init(&phi);
+    miv_init(&tan_h); miv_init(&tan_ht); miv_init(&arg2); miv_init(&beta);
+    miv_init(&term1); miv_init(&term2); miv_init(&p_hull); miv_init(&perim6); miv_init(&diff);
     miv_set_pt_d(&one, 1.0);
 
     int ok = 1;
@@ -1233,27 +1248,54 @@ static int run_verify_rattler_lemmas(void) {
         mpfr_set(u_iv.lo, u_lo, MPFR_RNDD);
         mpfr_set(u_iv.hi, u_hi, MPFR_RNDU);
 
-        miv_sqr(&u2, &u_iv);
-        miv_add(&num1, &u2, &u_iv);
-        miv_sub(&num1, &num1, &one);
-        if (!miv_div(&r1, &num1, &u2) || miv_acos(&phi, &r1) != 1) { ok = 0; break; }
+        if (miv_acos(&t_iv, &u_iv) != 1) { ok = 0; break; }
+        mpfr_mul_ui(perim6.lo, t_iv.lo, 6, MPFR_RNDD);
+        mpfr_mul_ui(perim6.hi, t_iv.hi, 6, MPFR_RNDU);
+        /* Condition (1): 6*t < 2*pi (ensures F lies strictly in an open hemisphere) */
+        if (!miv_finite(&perim6) || mpfr_cmp(perim6.hi, G_TWO_PI.lo) >= 0) { ok = 0; break; }
 
-        miv_sub(&num2, &one, &u_iv);
-        if (!miv_div(&r2, &num2, &u_iv) || miv_acos(&beta, &r2) != 1) { ok = 0; break; }
+        mpfr_div_ui(half_t.lo, t_iv.lo, 2, MPFR_RNDD);
+        mpfr_div_ui(half_t.hi, t_iv.hi, 2, MPFR_RNDU);
+        if (miv_cos_0_pi(&cos_ht, &half_t) != 1 || miv_sin_0_pi(&sin_ht, &half_t) != 1) { ok = 0; break; }
 
-        miv_sub(&om_u2, &one, &u2);
-        if (miv_sqrt(&sin_t, &om_u2) != 1) { ok = 0; break; }
+        /* h(t) = acos(cos(t) / cos(t/2)) with cos(t) = u */
+        if (!miv_div(&cos_h, &u_iv, &cos_ht)) { ok = 0; break; }
+        if (!miv_finite(&cos_h) || mpfr_sgn(cos_h.lo) <= 0 || mpfr_cmp_ui(cos_h.hi, 1) >= 0) { ok = 0; break; }
+        if (miv_acos(&h_iv, &cos_h) != 1) { ok = 0; break; }
 
+        /* Condition (2): t + 2*h(t) < pi (hull existence & monotonicity domain at d = t) */
+        mpfr_mul_ui(two_h.lo, h_iv.lo, 2, MPFR_RNDD);
+        mpfr_mul_ui(two_h.hi, h_iv.hi, 2, MPFR_RNDU);
+        miv_add(&t_plus_2h, &t_iv, &two_h);
+        if (!miv_finite(&t_plus_2h) || mpfr_cmp(t_plus_2h.hi, G_PI.lo) >= 0) { ok = 0; break; }
+        if (mpfr_cmp(t_plus_2h.hi, max_t_plus_2h) > 0) mpfr_set(max_t_plus_2h, t_plus_2h.hi, MPFR_RNDU);
+
+        /* Condition (3): h(t) > t/2 (ensures D(p, t/2) subset D(p, h(t)) subseteq F) */
+        if (mpfr_cmp(h_iv.lo, half_t.hi) <= 0) { ok = 0; break; }
+
+        /* sin(h) = sqrt(1 - cos^2(h)), arg1 = (cos(t) - sin^2(h)) / cos^2(h) in (-1, 1) */
+        miv_sqr(&cos_h_sq, &cos_h);
+        miv_sub(&sin_h_sq, &one, &cos_h_sq);
+        if (miv_sqrt(&sin_h, &sin_h_sq) != 1) { ok = 0; break; }
+        miv_sub(&num1, &u_iv, &sin_h_sq);
+        if (!miv_div(&arg1, &num1, &cos_h_sq)) { ok = 0; break; }
+        if (!miv_finite(&arg1) || mpfr_cmp_si(arg1.lo, -1) <= 0 || mpfr_cmp_si(arg1.hi, 1) >= 0) { ok = 0; break; }
+        if (miv_acos(&phi, &arg1) != 1) { ok = 0; break; }
+
+        /* arg2 = tan(h) * tan(t/2) in (0, 1) */
+        if (!miv_div(&tan_h, &sin_h, &cos_h) || !miv_div(&tan_ht, &sin_ht, &cos_ht)) { ok = 0; break; }
+        miv_mul(&arg2, &tan_h, &tan_ht);
+        if (!miv_finite(&arg2) || mpfr_sgn(arg2.lo) <= 0 || mpfr_cmp_si(arg2.hi, 1) >= 0) { ok = 0; break; }
+        if (miv_acos(&beta, &arg2) != 1) { ok = 0; break; }
+
+        /* P(h(t), t) = 2*acos(arg1) + 4*sin(h)*acos(arg2) */
         mpfr_mul_ui(term1.lo, phi.lo, 2, MPFR_RNDD);
         mpfr_mul_ui(term1.hi, phi.hi, 2, MPFR_RNDU);
-        miv_mul(&term2, &sin_t, &beta);
+        miv_mul(&term2, &sin_h, &beta);
         mpfr_mul_ui(term2.lo, term2.lo, 4, MPFR_RNDD);
         mpfr_mul_ui(term2.hi, term2.hi, 4, MPFR_RNDU);
         miv_add(&p_hull, &term1, &term2);
 
-        if (miv_acos(&t_iv, &u_iv) != 1) { ok = 0; break; }
-        mpfr_mul_ui(perim6.lo, t_iv.lo, 6, MPFR_RNDD);
-        mpfr_mul_ui(perim6.hi, t_iv.hi, 6, MPFR_RNDU);
         miv_sub(&diff, &p_hull, &perim6);
         if (!miv_finite(&diff) || mpfr_sgn(diff.lo) <= 0) { ok = 0; break; }
         if (mpfr_cmp(diff.lo, min_margin) < 0) mpfr_set(min_margin, diff.lo, MPFR_RNDD);
@@ -1269,10 +1311,12 @@ static int run_verify_rattler_lemmas(void) {
     double elapsed_ms = now_ms() - t0;
     printf("{\n");
     printf("  \"mode\": \"verify_rattler_lemmas_mpfr_128bit\",\n");
+    printf("  \"formula\": \"P(h(t),t)=2*acos((cos(t)-sin^2(h))/cos^2(h))+4*sin(h)*acos(tan(h)*tan(t/2)), h(t)=acos(cos(t)/cos(t/2))\",\n");
     printf("  \"u_domain\": [\"3/5\", \"628094415072/1000000000000\"],\n");
     printf("  \"subintervals\": %d,\n", NSUB);
     printf("  \"cap_6gon_le_1_proved\": %s,\n", ok ? "true" : "false");
     printf("  \"min_perimeter_margin_rad\": %.10f,\n", mpfr_get_d(min_margin, MPFR_RNDD));
+    printf("  \"max_t_plus_2h_rad\": %.10f,\n", mpfr_get_d(max_t_plus_2h, MPFR_RNDU));
     printf("  \"disjoint_cap_lb_L6_r1_rad\": %.10f,\n", mpfr_get_d(lb6_r1, MPFR_RNDD));
     printf("  \"disjoint_cap_lb_L7_r1_rad\": %.10f,\n", mpfr_get_d(lb7_r1, MPFR_RNDD));
     printf("  \"elapsed_ms\": %.3f\n", elapsed_ms);
@@ -1280,11 +1324,13 @@ static int run_verify_rattler_lemmas(void) {
 
     mpfr_clear(lb6_r1); mpfr_clear(lb7_r1);
     mpfr_clear(u_start); mpfr_clear(u_end); mpfr_clear(span);
-    mpfr_clear(min_margin); mpfr_clear(u_lo); mpfr_clear(u_hi);
-    miv_clear(&u_iv); miv_clear(&one); miv_clear(&u2); miv_clear(&num1); miv_clear(&r1);
-    miv_clear(&phi); miv_clear(&num2); miv_clear(&r2); miv_clear(&beta); miv_clear(&om_u2);
-    miv_clear(&sin_t); miv_clear(&term1); miv_clear(&term2); miv_clear(&p_hull);
-    miv_clear(&t_iv); miv_clear(&perim6); miv_clear(&diff);
+    mpfr_clear(min_margin); mpfr_clear(max_t_plus_2h); mpfr_clear(u_lo); mpfr_clear(u_hi);
+    miv_clear(&u_iv); miv_clear(&one); miv_clear(&t_iv); miv_clear(&half_t);
+    miv_clear(&cos_ht); miv_clear(&sin_ht); miv_clear(&cos_h); miv_clear(&h_iv);
+    miv_clear(&two_h); miv_clear(&t_plus_2h); miv_clear(&cos_h_sq); miv_clear(&sin_h_sq);
+    miv_clear(&sin_h); miv_clear(&num1); miv_clear(&arg1); miv_clear(&phi);
+    miv_clear(&tan_h); miv_clear(&tan_ht); miv_clear(&arg2); miv_clear(&beta);
+    miv_clear(&term1); miv_clear(&term2); miv_clear(&p_hull); miv_clear(&perim6); miv_clear(&diff);
     return ok ? 0 : 1;
 }
 
@@ -2621,17 +2667,24 @@ done:
     return res;
 }
 
-/* ---------------- Track C4: 128-bit MPFR Exact Danzer N=17 Gram-Ball Verifier ---------------- */
+/* ---------------- Track C4: 128-bit MPFR + Exact GMP Danzer N=17 Gram-Ball Verifier ---------------- */
 static int G_DANZER_MPFR_INIT = 0;
+static int G_DANZER_MPFR_OK = 0;
+static MIval G_DANZER_U_IV;
 static MIval G_DANZER_GRAM[17][17];
 static mpfr_t G_DELTA_GRAM_DANZER;
 
-static void eval_poly_mpfr(mpfr_t out, const long *c, int deg, const mpfr_t x, mpfr_rnd_t rnd) {
-    mpfr_set_si(out, c[deg], rnd);
+/* 100% EXACT GMP rational Horner evaluation of integer-coefficient polynomial */
+static void eval_poly_mpq(mpq_t out, const long *c, int deg, const mpq_t x) {
+    mpq_t coeff;
+    mpq_init(coeff);
+    mpq_set_si(out, c[deg], 1);
     for (int i = deg - 1; i >= 0; --i) {
-        mpfr_mul(out, out, x, rnd);
-        mpfr_add_si(out, out, c[i], rnd);
+        mpq_mul(out, out, x);
+        mpq_set_si(coeff, c[i], 1);
+        mpq_add(out, out, coeff);
     }
+    mpq_clear(coeff);
 }
 
 static void eval_poly_miv(MIval *out, const long *c, int deg, const MIval *x) {
@@ -2648,24 +2701,46 @@ static void eval_poly_miv(MIval *out, const long *c, int deg, const MIval *x) {
     miv_clear(&coeff); miv_clear(&prod);
 }
 
-static void init_danzer_gram_mpfr(void) {
-    if (G_DANZER_MPFR_INIT) return;
+/* Strictly fail-closed initialization of X_D Gram matrix enclosure:
+ * - Root u_D isolated starting from Lean-proved J_D = [628094415070/10^12, 628094415071/10^12]
+ *   (Root.lean: P17_strictMonoOn_ID, uD_mem_JD) and refined via 100 exact GMP mpq_t bisection steps.
+ * - Every coordinate formula matches TammesContactGraphs/Danzer17/Coords.lean 1-to-1.
+ * - Every division, sqrt, and finiteness check is strictly verified; any failure fails closed. */
+static int init_danzer_gram_mpfr(void) {
+    if (G_DANZER_MPFR_INIT) return G_DANZER_MPFR_OK;
+    G_DANZER_MPFR_INIT = 1;
+    G_DANZER_MPFR_OK = 0;
+    miv_init(&G_DANZER_U_IV);
+    for (int i = 0; i < 17; ++i) {
+        for (int j = 0; j < 17; ++j) miv_init(&G_DANZER_GRAM[i][j]);
+    }
+    mpfr_init2(G_DELTA_GRAM_DANZER, PREC);
+
     static const long P17[11] = {-1,-6,-4,32,35,-78,-58,128,24,-92,4};
     static const long ZC[10]  = {-3517,-12779,15965,74477,-51528,-151734,150272,96912,-140872,6012};
     static const long ZE[10]  = {-2437,-8643,11597,49653,-37656,-97894,101888,60368,-92008,3932};
     static const long ZF[10]  = {7059,25481,-32699,-147775,106064,297074,-299952,-187040,277000,-11828};
     static const long ZG[10]  = {-1712,-6341,7704,37029,-25158,-75502,74124,48444,-69844,2980};
 
-    mpfr_t lo, hi, mid, val;
-    mpfr_init2(lo, PREC); mpfr_init2(hi, PREC); mpfr_init2(mid, PREC); mpfr_init2(val, PREC);
-    mpfr_set_d(lo, 0.628, MPFR_RNDD);
-    mpfr_set_d(hi, 0.629, MPFR_RNDU);
-    for (int it = 0; it < 140; ++it) {
-        mpfr_add(mid, lo, hi, MPFR_RNDN);
-        mpfr_div_ui(mid, mid, 2, MPFR_RNDN);
-        eval_poly_mpfr(val, P17, 10, mid, MPFR_RNDN);
-        if (mpfr_sgn(val) < 0) mpfr_set(lo, mid, MPFR_RNDD);
-        else mpfr_set(hi, mid, MPFR_RNDU);
+    mpq_t q_lo, q_hi, q_mid, q_val, q_half;
+    mpq_init(q_lo); mpq_init(q_hi); mpq_init(q_mid); mpq_init(q_val); mpq_init(q_half);
+    mpq_set_ui(q_lo, 628094415070ULL, 1000000000000ULL);
+    mpq_set_ui(q_hi, 628094415071ULL, 1000000000000ULL);
+    mpq_set_ui(q_half, 1, 2);
+
+    int root_ok = 1;
+    eval_poly_mpq(q_val, P17, 10, q_lo);
+    if (mpq_sgn(q_val) >= 0) root_ok = 0;
+    eval_poly_mpq(q_val, P17, 10, q_hi);
+    if (mpq_sgn(q_val) <= 0) root_ok = 0;
+    for (int it = 0; it < 100 && root_ok; ++it) {
+        mpq_add(q_mid, q_lo, q_hi);
+        mpq_mul(q_mid, q_mid, q_half);
+        eval_poly_mpq(q_val, P17, 10, q_mid);
+        int s = mpq_sgn(q_val);
+        if (s < 0) mpq_set(q_lo, q_mid);
+        else if (s > 0) mpq_set(q_hi, q_mid);
+        else { mpq_set(q_lo, q_mid); mpq_set(q_hi, q_mid); break; }
     }
     MIval u, one, three, eight, four, u2, zC, zE, zF, zG, zD, sx, sy;
     MIval rxB, rxE, rxF, ryB, ryE, ryG, t1, t2, t3, t4, num, den;
@@ -2674,79 +2749,90 @@ static void init_danzer_gram_mpfr(void) {
     miv_init(&sx); miv_init(&sy); miv_init(&rxB); miv_init(&rxE); miv_init(&rxF);
     miv_init(&ryB); miv_init(&ryE); miv_init(&ryG);
     miv_init(&t1); miv_init(&t2); miv_init(&t3); miv_init(&t4); miv_init(&num); miv_init(&den);
-    mpfr_set(u.lo, lo, MPFR_RNDD); mpfr_set(u.hi, hi, MPFR_RNDU);
+
+    MIval xB, yB, xE, yE, xF, yG, zero, neg;
+    miv_init(&xB); miv_init(&yB); miv_init(&xE); miv_init(&yE); miv_init(&xF); miv_init(&yG);
+    miv_init(&zero); miv_init(&neg);
+    MIval nxB, nyB, nsx, nsy, nxE, nyE, nxF, nyG;
+    miv_init(&nxB); miv_init(&nyB); miv_init(&nsx); miv_init(&nsy);
+    miv_init(&nxE); miv_init(&nyE); miv_init(&nxF); miv_init(&nyG);
+    MVec3 pts[17];
+    for (int i = 0; i < 17; ++i) mvec_init(&pts[i]);
+
+    if (!root_ok) goto cleanup;
+    mpfr_set_q(u.lo, q_lo, MPFR_RNDD);
+    mpfr_set_q(u.hi, q_hi, MPFR_RNDU);
+    if (!miv_finite(&u) || miv_empty(&u)) goto cleanup;
+    miv_set(&G_DANZER_U_IV, &u);
+
     miv_set_pt_d(&one, 1.0); miv_set_pt_d(&three, 3.0); miv_set_pt_d(&eight, 8.0); miv_set_pt_d(&four, 4.0);
+    miv_set_pt_d(&zero, 0.0); miv_set_pt_d(&neg, -1.0);
     miv_sqr(&u2, &u);
 
-    eval_poly_miv(&t1, ZC, 9, &u); miv_div(&zC, &t1, &eight);
-    eval_poly_miv(&t1, ZE, 9, &u); miv_div(&zE, &t1, &eight);
-    eval_poly_miv(&t1, ZF, 9, &u); miv_div(&zF, &t1, &eight);
-    eval_poly_miv(&t1, ZG, 9, &u); miv_div(&zG, &t1, &four);
+    eval_poly_miv(&t1, ZC, 9, &u); if (!miv_div(&zC, &t1, &eight)) goto cleanup;
+    eval_poly_miv(&t1, ZE, 9, &u); if (!miv_div(&zE, &t1, &eight)) goto cleanup;
+    eval_poly_miv(&t1, ZF, 9, &u); if (!miv_div(&zF, &t1, &eight)) goto cleanup;
+    eval_poly_miv(&t1, ZG, 9, &u); if (!miv_div(&zG, &t1, &four)) goto cleanup;
 
     miv_mul(&t1, &three, &u2); miv_sub(&t1, &t1, &one);
     miv_sub(&t2, &u2, &one); miv_mul(&t2, &t2, &zC); miv_add(&num, &t1, &t2);
     miv_sub(&t3, &one, &u2);
     miv_add(&t4, &one, &u2); miv_mul(&t4, &t4, &zC); miv_add(&den, &t3, &t4);
-    miv_div(&zD, &num, &den);
+    if (!miv_div(&zD, &num, &den)) goto cleanup;
 
-    miv_sqr(&t1, &zC); miv_sub(&t2, &one, &t1); miv_sqrt(&sx, &t2);
-    miv_sqr(&t3, &zD); miv_sub(&t4, &one, &t3); miv_sqrt(&sy, &t4);
+    miv_sqr(&t1, &zC); miv_sub(&t2, &one, &t1);
+    if (!miv_finite(&t2) || mpfr_sgn(t2.lo) <= 0 || miv_sqrt(&sx, &t2) != 1) goto cleanup;
+    miv_sqr(&t3, &zD); miv_sub(&t4, &one, &t3);
+    if (!miv_finite(&t4) || mpfr_sgn(t4.lo) <= 0 || miv_sqrt(&sy, &t4) != 1) goto cleanup;
 
-    miv_add(&den, &one, &zC); miv_div(&rxB, &u, &den);
-    miv_mul(&t1, &zC, &zE); miv_sub(&num, &u, &t1); miv_div(&rxE, &num, &t2);
-    miv_mul(&t1, &zC, &zF); miv_sub(&num, &u, &t1); miv_div(&rxF, &num, &t2);
+    miv_add(&den, &one, &zC); if (!miv_div(&rxB, &u, &den)) goto cleanup;
+    miv_mul(&t1, &zC, &zE); miv_sub(&num, &u, &t1); if (!miv_div(&rxE, &num, &t2)) goto cleanup;
+    miv_mul(&t1, &zC, &zF); miv_sub(&num, &u, &t1); if (!miv_div(&rxF, &num, &t2)) goto cleanup;
 
-    miv_add(&den, &one, &zD); miv_div(&ryB, &u, &den);
-    miv_mul(&t1, &zD, &zE); miv_sub(&num, &u, &t1); miv_div(&ryE, &num, &t4);
-    miv_mul(&t3, &zE, &zG); miv_sub(&t3, &u, &t3); miv_div(&ryG, &t3, &num);
+    miv_add(&den, &one, &zD); if (!miv_div(&ryB, &u, &den)) goto cleanup;
+    miv_mul(&t1, &zD, &zE); miv_sub(&num, &u, &t1); if (!miv_div(&ryE, &num, &t4)) goto cleanup;
+    miv_mul(&t3, &zE, &zG); miv_sub(&t3, &u, &t3); if (!miv_div(&ryG, &t3, &num)) goto cleanup;
 
-    MIval xB, yB, xE, yE, xF, yG, zero, neg;
-    miv_init(&xB); miv_init(&yB); miv_init(&xE); miv_init(&yE); miv_init(&xF); miv_init(&yG);
-    miv_init(&zero); miv_init(&neg);
-    miv_set_pt_d(&zero, 0.0); miv_set_pt_d(&neg, -1.0);
     miv_mul(&xB, &rxB, &sx); miv_mul(&yB, &ryB, &sy);
     miv_mul(&xE, &rxE, &sx); miv_mul(&yE, &ryE, &sy);
     miv_mul(&xF, &rxF, &sx); miv_mul(&yG, &ryG, &sy);
-
-    MVec3 pts[17];
-    for (int i = 0; i < 17; ++i) mvec_init(&pts[i]);
-    miv_set(&pts[0].x, &zero); miv_set(&pts[0].y, &zero); miv_set(&pts[0].z, &one);
-    MIval nxB, nyB, nsx, nsy, nxE, nyE, nxF, nyG;
-    miv_init(&nxB); miv_init(&nyB); miv_init(&nsx); miv_init(&nsy);
-    miv_init(&nxE); miv_init(&nyE); miv_init(&nxF); miv_init(&nyG);
     miv_mul(&nxB, &neg, &xB); miv_mul(&nyB, &neg, &yB);
     miv_mul(&nsx, &neg, &sx); miv_mul(&nsy, &neg, &sy);
     miv_mul(&nxE, &neg, &xE); miv_mul(&nyE, &neg, &yE);
     miv_mul(&nxF, &neg, &xF); miv_mul(&nyG, &neg, &yG);
 
-    miv_set(&pts[1].x, &xB);  miv_set(&pts[1].y, &yB);  miv_set(&pts[1].z, &u);
-    miv_set(&pts[2].x, &xB);  miv_set(&pts[2].y, &nyB); miv_set(&pts[2].z, &u);
-    miv_set(&pts[3].x, &nxB); miv_set(&pts[3].y, &yB);  miv_set(&pts[3].z, &u);
-    miv_set(&pts[4].x, &nxB); miv_set(&pts[4].y, &nyB); miv_set(&pts[4].z, &u);
-    miv_set(&pts[5].x, &sx);  miv_set(&pts[5].y, &zero); miv_set(&pts[5].z, &zC);
-    miv_set(&pts[6].x, &nsx); miv_set(&pts[6].y, &zero); miv_set(&pts[6].z, &zC);
-    miv_set(&pts[7].x, &zero); miv_set(&pts[7].y, &sy);  miv_set(&pts[7].z, &zD);
-    miv_set(&pts[8].x, &zero); miv_set(&pts[8].y, &nsy); miv_set(&pts[8].z, &zD);
-    miv_set(&pts[9].x, &xE);  miv_set(&pts[9].y, &yE);  miv_set(&pts[9].z, &zE);
-    miv_set(&pts[10].x, &xE); miv_set(&pts[10].y, &nyE); miv_set(&pts[10].z, &zE);
-    miv_set(&pts[11].x, &nxE); miv_set(&pts[11].y, &yE); miv_set(&pts[11].z, &zE);
+    miv_set(&pts[0].x, &zero); miv_set(&pts[0].y, &zero); miv_set(&pts[0].z, &one);
+    miv_set(&pts[1].x, &xB);   miv_set(&pts[1].y, &yB);   miv_set(&pts[1].z, &u);
+    miv_set(&pts[2].x, &xB);   miv_set(&pts[2].y, &nyB);  miv_set(&pts[2].z, &u);
+    miv_set(&pts[3].x, &nxB);  miv_set(&pts[3].y, &yB);   miv_set(&pts[3].z, &u);
+    miv_set(&pts[4].x, &nxB);  miv_set(&pts[4].y, &nyB);  miv_set(&pts[4].z, &u);
+    miv_set(&pts[5].x, &sx);   miv_set(&pts[5].y, &zero); miv_set(&pts[5].z, &zC);
+    miv_set(&pts[6].x, &nsx);  miv_set(&pts[6].y, &zero); miv_set(&pts[6].z, &zC);
+    miv_set(&pts[7].x, &zero); miv_set(&pts[7].y, &sy);   miv_set(&pts[7].z, &zD);
+    miv_set(&pts[8].x, &zero); miv_set(&pts[8].y, &nsy);  miv_set(&pts[8].z, &zD);
+    miv_set(&pts[9].x, &xE);   miv_set(&pts[9].y, &yE);   miv_set(&pts[9].z, &zE);
+    miv_set(&pts[10].x, &xE);  miv_set(&pts[10].y, &nyE); miv_set(&pts[10].z, &zE);
+    miv_set(&pts[11].x, &nxE); miv_set(&pts[11].y, &yE);  miv_set(&pts[11].z, &zE);
     miv_set(&pts[12].x, &nxE); miv_set(&pts[12].y, &nyE); miv_set(&pts[12].z, &zE);
-    miv_set(&pts[13].x, &xF); miv_set(&pts[13].y, &zero); miv_set(&pts[13].z, &zF);
+    miv_set(&pts[13].x, &xF);  miv_set(&pts[13].y, &zero); miv_set(&pts[13].z, &zF);
     miv_set(&pts[14].x, &nxF); miv_set(&pts[14].y, &zero); miv_set(&pts[14].z, &zF);
-    miv_set(&pts[15].x, &zero); miv_set(&pts[15].y, &yG); miv_set(&pts[15].z, &zG);
+    miv_set(&pts[15].x, &zero); miv_set(&pts[15].y, &yG);  miv_set(&pts[15].z, &zG);
     miv_set(&pts[16].x, &zero); miv_set(&pts[16].y, &nyG); miv_set(&pts[16].z, &zG);
 
     for (int i = 0; i < 17; ++i) {
+        if (!miv_finite(&pts[i].x) || !miv_finite(&pts[i].y) || !miv_finite(&pts[i].z)) goto cleanup;
         for (int j = 0; j < 17; ++j) {
-            miv_init(&G_DANZER_GRAM[i][j]);
             mvec_dot(&G_DANZER_GRAM[i][j], &pts[i], &pts[j]);
+            if (!miv_finite(&G_DANZER_GRAM[i][j]) || miv_empty(&G_DANZER_GRAM[i][j])) goto cleanup;
         }
     }
-    mpfr_init2(G_DELTA_GRAM_DANZER, PREC);
     mpq_t qd; mpq_init(qd); mpq_set_ui(qd, 1, 2000000);
     mpfr_set_q(G_DELTA_GRAM_DANZER, qd, MPFR_RNDD);
     mpq_clear(qd);
+    if (!mpfr_number_p(G_DELTA_GRAM_DANZER) || mpfr_sgn(G_DELTA_GRAM_DANZER) <= 0) goto cleanup;
+    G_DANZER_MPFR_OK = 1;
 
+cleanup:
     for (int i = 0; i < 17; ++i) mvec_clear(&pts[i]);
     miv_clear(&nxB); miv_clear(&nyB); miv_clear(&nsx); miv_clear(&nsy);
     miv_clear(&nxE); miv_clear(&nyE); miv_clear(&nxF); miv_clear(&nyG);
@@ -2757,8 +2843,8 @@ static void init_danzer_gram_mpfr(void) {
     miv_clear(&sx); miv_clear(&sy); miv_clear(&rxB); miv_clear(&rxE); miv_clear(&rxF);
     miv_clear(&ryB); miv_clear(&ryE); miv_clear(&ryG);
     miv_clear(&t1); miv_clear(&t2); miv_clear(&t3); miv_clear(&t4); miv_clear(&num); miv_clear(&den);
-    mpfr_clear(lo); mpfr_clear(hi); mpfr_clear(mid); mpfr_clear(val);
-    G_DANZER_MPFR_INIT = 1;
+    mpq_clear(q_lo); mpq_clear(q_hi); mpq_clear(q_mid); mpq_clear(q_val); mpq_clear(q_half);
+    return G_DANZER_MPFR_OK;
 }
 
 static int check_danzer_gram_ball_mpfr(const Graph *g, uint32_t placed, const MVec3 pos[MAXN], const uint8_t sigma[17]) {
@@ -2768,26 +2854,66 @@ static int check_danzer_gram_ball_mpfr(const Graph *g, uint32_t placed, const MV
         if (sigma[i] >= 17 || ((seen >> sigma[i]) & 1U)) return 0;
         seen |= (1U << sigma[i]);
     }
-    init_danzer_gram_mpfr();
+    if (!init_danzer_gram_mpfr()) return 0;
     MIval dot, diff;
     mpfr_t abs_lo, abs_hi, max_abs;
     miv_init(&dot); miv_init(&diff);
     mpfr_init2(abs_lo, PREC); mpfr_init2(abs_hi, PREC); mpfr_init2(max_abs, PREC);
     int ok = 1;
     for (int i = 0; i < 17 && ok; ++i) {
-        for (int j = i + 1; j < 17; ++j) {
+        for (int j = i; j < 17; ++j) {
             mvec_dot(&dot, &pos[i], &pos[j]);
-            if (!miv_finite(&dot)) { ok = 0; break; }
+            if (!miv_finite(&dot) || miv_empty(&dot)) { ok = 0; break; }
             miv_sub(&diff, &dot, &G_DANZER_GRAM[sigma[i]][sigma[j]]);
+            if (!miv_finite(&diff)) { ok = 0; break; }
             mpfr_abs(abs_lo, diff.lo, MPFR_RNDU);
             mpfr_abs(abs_hi, diff.hi, MPFR_RNDU);
             mpfr_max(max_abs, abs_lo, abs_hi, MPFR_RNDU);
-            if (mpfr_cmp(max_abs, G_DELTA_GRAM_DANZER) > 0) { ok = 0; break; }
+            if (!mpfr_number_p(max_abs) || mpfr_cmp(max_abs, G_DELTA_GRAM_DANZER) > 0) { ok = 0; break; }
         }
     }
     miv_clear(&dot); miv_clear(&diff);
     mpfr_clear(abs_lo); mpfr_clear(abs_hi); mpfr_clear(max_abs);
     return ok;
+}
+
+static int run_verify_danzer_gram(void) {
+    double t0 = now_ms();
+    int ok = init_danzer_gram_mpfr();
+    int diag_ok = ok, contact_01_ok = ok;
+    mpfr_t max_w, w, one;
+    mpfr_init2(max_w, PREC); mpfr_init2(w, PREC); mpfr_init2(one, PREC);
+    mpfr_set_ui(max_w, 0, MPFR_RNDN);
+    mpfr_set_ui(one, 1, MPFR_RNDN);
+    if (ok) {
+        for (int i = 0; i < 17; ++i) {
+            if (mpfr_cmp(G_DANZER_GRAM[i][i].lo, one) > 0 || mpfr_cmp(G_DANZER_GRAM[i][i].hi, one) < 0) diag_ok = 0;
+            for (int j = 0; j < 17; ++j) {
+                mpfr_sub(w, G_DANZER_GRAM[i][j].hi, G_DANZER_GRAM[i][j].lo, MPFR_RNDU);
+                if (!mpfr_number_p(w)) { ok = 0; break; }
+                if (mpfr_cmp(w, max_w) > 0) mpfr_set(max_w, w, MPFR_RNDU);
+            }
+        }
+        if (mpfr_cmp(G_DANZER_GRAM[0][1].hi, G_DANZER_U_IV.lo) < 0 ||
+            mpfr_cmp(G_DANZER_GRAM[0][1].lo, G_DANZER_U_IV.hi) > 0) contact_01_ok = 0;
+        if (mpfr_cmp_d(max_w, 1e-30) > 0) ok = 0;
+        ok = ok && diag_ok && contact_01_ok;
+    }
+    double elapsed_ms = now_ms() - t0;
+    printf("{\n");
+    printf("  \"mode\": \"verify_danzer_gram_mpfr_128bit\",\n");
+    printf("  \"root_method\": \"exact_gmp_mpq_bisection_from_Root_lean_JD\",\n");
+    printf("  \"ok\": %s,\n", ok ? "true" : "false");
+    printf("  \"diag_encloses_1\": %s,\n", diag_ok ? "true" : "false");
+    printf("  \"gram_01_encloses_uD\": %s,\n", contact_01_ok ? "true" : "false");
+    printf("  \"u_lo\": %.17g,\n", mpfr_get_d(G_DANZER_U_IV.lo, MPFR_RNDD));
+    printf("  \"u_hi\": %.17g,\n", mpfr_get_d(G_DANZER_U_IV.hi, MPFR_RNDU));
+    printf("  \"max_gram_interval_width\": %.3e,\n", mpfr_get_d(max_w, MPFR_RNDU));
+    printf("  \"delta_gram_danzer\": %.10g,\n", mpfr_get_d(G_DELTA_GRAM_DANZER, MPFR_RNDD));
+    printf("  \"elapsed_ms\": %.3f\n", elapsed_ms);
+    printf("}\n");
+    mpfr_clear(max_w); mpfr_clear(w); mpfr_clear(one);
+    return ok ? 0 : 1;
 }
 
 /* ---------------- Track C: Nested JSON Explicit Split-Tree Parser & Zero-Search Verifier ---------------- */
@@ -3215,6 +3341,9 @@ int main(int argc, char **argv) {
     }
     if (argc >= 2 && strcmp(argv[1], "--verify-rattler-lemmas") == 0) {
         return run_verify_rattler_lemmas();
+    }
+    if (argc >= 2 && strcmp(argv[1], "--verify-danzer-gram") == 0) {
+        return run_verify_danzer_gram();
     }
 
     if (argc < 2) {
