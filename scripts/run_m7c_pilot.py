@@ -104,12 +104,75 @@ def run_mpfr_verify_full(cert_path: Path) -> dict:
     return res
 
 
+class IntegrityFailureError(ValueError):
+    """Raised when certificate integrity checks fail and formal projection must be blocked."""
+
+
+def validate_manifest_for_formal_projection(manifest: dict) -> None:
+    """Enforce fail-closed integrity gate before generating formal residual projections."""
+    summary = manifest.get("holdout_verification_summary")
+    if not isinstance(summary, dict):
+        raise IntegrityFailureError("Manifest missing 'holdout_verification_summary'")
+    if summary.get("all_integrity_checks_passed") is not True:
+        raise IntegrityFailureError(
+            "Fail-closed: manifest holdout_verification_summary.all_integrity_checks_passed is not True"
+        )
+    if summary.get("formal_projection_allowed", True) is not True:
+        raise IntegrityFailureError(
+            "Fail-closed: manifest explicitly blocks formal projection (formal_projection_allowed=False)"
+        )
+    if summary.get("total_independently_verified_closed") is None:
+        raise IntegrityFailureError(
+            "Fail-closed: manifest total_independently_verified_closed is None"
+        )
+
+    corpora = manifest.get("holdout_corpora")
+    if not isinstance(corpora, dict):
+        raise IntegrityFailureError("Manifest missing 'holdout_corpora'")
+
+    for corpus_name in ("n16_unseen_holdout_m7c", "n17_unseen_holdout_m7c", "n17_unseen_holdout_m7b"):
+        if corpus_name not in corpora:
+            raise IntegrityFailureError(f"Manifest missing required corpus '{corpus_name}'")
+        entry = corpora[corpus_name]
+        audit = entry.get("integrity_audit", {})
+        status = entry.get("closure_status", {})
+        if audit.get("integrity_ok") is not True:
+            raise IntegrityFailureError(
+                f"Fail-closed: corpus '{corpus_name}' failed integrity_ok check "
+                f"(errors={audit.get('integrity_errors', [])})"
+            )
+        if int(audit.get("duplicate_pc_hex_count", 0)) != 0:
+            raise IntegrityFailureError(
+                f"Fail-closed: corpus '{corpus_name}' has duplicate pc_hex entries "
+                f"(count={audit.get('duplicate_pc_hex_count')})"
+            )
+        if int(audit.get("mismatched_pc_hex_count", 0)) != 0:
+            raise IntegrityFailureError(
+                f"Fail-closed: corpus '{corpus_name}' has input graph pc_hex mismatches "
+                f"(count={audit.get('mismatched_pc_hex_count')})"
+            )
+        if int(audit.get("json_parse_errors", 0)) != 0:
+            raise IntegrityFailureError(
+                f"Fail-closed: corpus '{corpus_name}' has JSON parse errors "
+                f"(count={audit.get('json_parse_errors')})"
+            )
+        if (
+            status.get("independently_verified_closed") is None
+            or status.get("independently_verified_closure_rate") is None
+        ):
+            raise IntegrityFailureError(
+                f"Fail-closed: corpus '{corpus_name}' lacks verified closure counts/rates"
+            )
+
+
 def assemble_repaired_report(
     manifest: dict,
     ablation_5way: dict,
     danzer_40_historical_classes: list[dict],
     out_path: Path,
 ) -> dict:
+    validate_manifest_for_formal_projection(manifest)
+
     m7b_baseline = load_m7b_baseline(CANONICAL_M7B_PILOT)
     m7a_baseline = load_m7a_pass1_verify_baseline(CANONICAL_M7A_PILOT)
 
@@ -268,7 +331,11 @@ def main() -> None:
     ablation_5way = hist.get("ablation_5way", {})
     danzer_classes = hist.get("danzer_40_boundary_pilot", {}).get("classes", [])
 
-    rep = assemble_repaired_report(manifest, ablation_5way, danzer_classes, args.out)
+    try:
+        rep = assemble_repaired_report(manifest, ablation_5way, danzer_classes, args.out)
+    except IntegrityFailureError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
     proj = rep["full_space_projection"]
     rem_tot = proj["m7c_remaining_exact_float"]["total"]
     red = 100.0 * proj["overall_residual_reduction_rate"]

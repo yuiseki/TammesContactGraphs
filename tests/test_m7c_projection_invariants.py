@@ -160,5 +160,157 @@ class TestM7cProjectionInvariants(unittest.TestCase):
         self.assertEqual(cp["cost_scope_distinction"]["total_cost_to_complete_tammes_n17_proof"], "unknown")
 
 
+class TestM7cIntegrityFailClosed(unittest.TestCase):
+    """Negative-control tests verifying fail-closed behavior on certificate integrity failures."""
+
+    def setUp(self) -> None:
+        from run_m7c_pilot import IntegrityFailureError, assemble_repaired_report
+        from verify_m7c_full_certificates import (
+            audit_cert_jsonl,
+            evaluate_holdout_integrity,
+            write_manifest_fail_closed,
+        )
+
+        self.IntegrityFailureError = IntegrityFailureError
+        self.assemble_repaired_report = assemble_repaired_report
+        self.audit_cert_jsonl = audit_cert_jsonl
+        self.evaluate_holdout_integrity = evaluate_holdout_integrity
+        self.write_manifest_fail_closed = write_manifest_fail_closed
+        self.valid_manifest = json.loads(MANIFEST_M7C_JSON.read_text(encoding="utf-8"))
+
+    def _write_certs(self, path: Path, hexes: list[str]) -> None:
+        lines = [json.dumps({"pc_hex": hx, "stage": "S3_bnb", "tree": {"t": "leaf"}}) for hx in hexes]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def test_01_negative_control_count_mismatch_fail_closed(self) -> None:
+        """Count mismatch between producer_closed, cert lines, and verifier total_checked must fail closed."""
+        with tempfile.TemporaryDirectory() as td:
+            cert_path = Path(td) / "certs.jsonl"
+            input_hexes = {"aa01", "bb02", "cc03"}
+            # Only 2 cert lines emitted while producer claims 3 closed
+            self._write_certs(cert_path, ["aa01", "bb02"])
+            audit = self.audit_cert_jsonl(cert_path, input_hexes)
+
+            res = self.evaluate_holdout_integrity(
+                total_input=3,
+                input_record_count=3,
+                producer_closed=3,
+                producer_unresolved=0,
+                producer_error=0,
+                audit=audit,
+                ver_res={"total_checked": 2, "passed": 2, "failed": 0},
+                verifier_returncode=0,
+            )
+            self.assertFalse(res["integrity_ok"])
+            self.assertTrue(any("cert_line_count_mismatch" in e for e in res["integrity_errors"]))
+            self.assertTrue(any("verifier_checked_count_mismatch" in e for e in res["integrity_errors"]))
+            # Fail-closed: MUST NOT estimate verified_closed via fallback
+            self.assertIsNone(res["closure_status"]["independently_verified_closed"])
+            self.assertIsNone(res["closure_status"]["independently_verified_closure_rate"])
+            self.assertIsNone(res["closure_status"]["unresolved"])
+
+    def test_02_negative_control_duplicate_pc_hex_fail_closed(self) -> None:
+        """Duplicate pc_hex entries in emitted certificate JSONL must fail closed."""
+        with tempfile.TemporaryDirectory() as td:
+            cert_path = Path(td) / "dup_certs.jsonl"
+            input_hexes = {"aa01", "bb02"}
+            self._write_certs(cert_path, ["aa01", "aa01"])
+            audit = self.audit_cert_jsonl(cert_path, input_hexes)
+            self.assertEqual(audit["duplicate_pc_hex_count"], 1)
+
+            res = self.evaluate_holdout_integrity(
+                total_input=2,
+                input_record_count=2,
+                producer_closed=2,
+                producer_unresolved=0,
+                producer_error=0,
+                audit=audit,
+                ver_res={"total_checked": 2, "passed": 2, "failed": 0},
+                verifier_returncode=0,
+            )
+            self.assertFalse(res["integrity_ok"])
+            self.assertTrue(any("duplicate_pc_hex_detected" in e for e in res["integrity_errors"]))
+            self.assertIsNone(res["closure_status"]["independently_verified_closed"])
+            self.assertIsNone(res["closure_status"]["independently_verified_closure_rate"])
+
+    def test_03_negative_control_input_graph_mismatch_fail_closed(self) -> None:
+        """Certificate whose pc_hex does not match any input graph must fail closed."""
+        with tempfile.TemporaryDirectory() as td:
+            cert_path = Path(td) / "mismatch_certs.jsonl"
+            input_hexes = {"aa01", "bb02"}
+            self._write_certs(cert_path, ["aa01", "deadbeef"])
+            audit = self.audit_cert_jsonl(cert_path, input_hexes)
+            self.assertEqual(audit["mismatched_pc_hex_count"], 1)
+
+            res = self.evaluate_holdout_integrity(
+                total_input=2,
+                input_record_count=2,
+                producer_closed=2,
+                producer_unresolved=0,
+                producer_error=0,
+                audit=audit,
+                ver_res={"total_checked": 2, "passed": 2, "failed": 0},
+                verifier_returncode=0,
+            )
+            self.assertFalse(res["integrity_ok"])
+            self.assertTrue(any("input_graph_pc_hex_mismatch" in e for e in res["integrity_errors"]))
+            self.assertIsNone(res["closure_status"]["independently_verified_closed"])
+            self.assertIsNone(res["closure_status"]["independently_verified_closure_rate"])
+
+    def test_04_write_manifest_fail_closed_saves_diagnostic_and_returns_nonzero(self) -> None:
+        """When all_integrity_checks_passed is False, save diagnostic manifest only and return exit code 1."""
+        bad_manifest = copy.deepcopy(self.valid_manifest)
+        bad_manifest["holdout_verification_summary"]["all_integrity_checks_passed"] = False
+        bad_manifest["holdout_verification_summary"]["formal_projection_allowed"] = False
+        bad_manifest["holdout_verification_summary"]["total_independently_verified_closed"] = None
+
+        with tempfile.TemporaryDirectory() as td:
+            canonical_path = Path(td) / "canonical.json"
+            diag_path = Path(td) / "diagnostic.json"
+            rc = self.write_manifest_fail_closed(bad_manifest, canonical_path, diag_path)
+            self.assertEqual(rc, 1)
+            self.assertFalse(canonical_path.exists())
+            self.assertTrue(diag_path.is_file())
+            saved = json.loads(diag_path.read_text(encoding="utf-8"))
+            self.assertFalse(saved["holdout_verification_summary"]["all_integrity_checks_passed"])
+            self.assertIsNone(saved["holdout_verification_summary"]["total_independently_verified_closed"])
+
+    def test_05_run_m7c_pilot_blocks_formal_projection_and_exits_nonzero(self) -> None:
+        """run_m7c_pilot.py must refuse formal residual projection and exit non-zero on integrity failure."""
+        import subprocess
+
+        bad_cases = [
+            ("all_integrity_checks_passed_false", lambda m: m["holdout_verification_summary"].__setitem__("all_integrity_checks_passed", False)),
+            ("duplicate_pc_hex", lambda m: m["holdout_corpora"]["n16_unseen_holdout_m7c"]["integrity_audit"].__setitem__("duplicate_pc_hex_count", 1)),
+            ("mismatched_pc_hex", lambda m: m["holdout_corpora"]["n17_unseen_holdout_m7c"]["integrity_audit"].__setitem__("mismatched_pc_hex_count", 1)),
+            ("corpus_integrity_false", lambda m: m["holdout_corpora"]["n17_unseen_holdout_m7c"]["integrity_audit"].__setitem__("integrity_ok", False)),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            for label, mutator in bad_cases:
+                bad_manifest = copy.deepcopy(self.valid_manifest)
+                mutator(bad_manifest)
+                out_path = td_path / f"formal_{label}.json"
+                with self.assertRaises(self.IntegrityFailureError, msg=label):
+                    self.assemble_repaired_report(bad_manifest, {}, [], out_path)
+                self.assertFalse(out_path.exists(), f"Formal projection should not be written for {label}")
+
+            # Verify CLI end-to-end returns non-zero exit code and does not write formal output
+            cli_manifest = copy.deepcopy(self.valid_manifest)
+            cli_manifest["holdout_verification_summary"]["all_integrity_checks_passed"] = False
+            cli_manifest["holdout_verification_summary"]["formal_projection_allowed"] = False
+            cli_manifest["holdout_verification_summary"]["total_independently_verified_closed"] = None
+            manifest_path = td_path / "bad_manifest.json"
+            manifest_path.write_text(json.dumps(cli_manifest), encoding="utf-8")
+            cli_out = td_path / "cli_formal_out.json"
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "run_m7c_pilot.py"), "--from-manifest", str(manifest_path), "--out", str(cli_out)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(cli_out.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

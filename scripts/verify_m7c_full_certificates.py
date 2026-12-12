@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -164,6 +165,127 @@ def audit_cert_jsonl(cert_path: Path, input_hex_set: set[str]) -> dict:
     }
 
 
+def evaluate_holdout_integrity(
+    *,
+    total_input: int,
+    input_record_count: int,
+    producer_closed: int,
+    producer_unresolved: int,
+    producer_error: int,
+    audit: dict,
+    ver_res: dict,
+    verifier_returncode: int,
+) -> dict:
+    """Evaluate 1-to-1 certificate integrity strictly fail-closed.
+
+    When ANY integrity invariant fails (count mismatch, duplicate pc_hex,
+    input graph mismatch, JSON parse error, or verifier accounting mismatch),
+    `integrity_ok` is False and `independently_verified_closed` is set to None
+    (never estimated via a fallback).
+    """
+    total_checked = int(ver_res["total_checked"])
+    passed = int(ver_res["passed"])
+    failed = int(ver_res["failed"])
+    not_verified = max(0, producer_closed - total_checked)
+
+    integrity_errors: list[str] = []
+    if total_input != input_record_count:
+        integrity_errors.append(
+            f"input_graph_count_mismatch: solver_total_input={total_input} != parsed_records={input_record_count}"
+        )
+    if producer_closed != audit["cert_line_count"]:
+        integrity_errors.append(
+            f"cert_line_count_mismatch: producer_closed={producer_closed} != cert_line_count={audit['cert_line_count']}"
+        )
+    if producer_closed != audit["unique_pc_hex_count"]:
+        integrity_errors.append(
+            f"unique_pc_hex_count_mismatch: producer_closed={producer_closed} != unique_pc_hex_count={audit['unique_pc_hex_count']}"
+        )
+    if audit["duplicate_pc_hex_count"] != 0:
+        integrity_errors.append(
+            f"duplicate_pc_hex_detected: count={audit['duplicate_pc_hex_count']}"
+        )
+    if audit["mismatched_pc_hex_count"] != 0:
+        integrity_errors.append(
+            f"input_graph_pc_hex_mismatch: count={audit['mismatched_pc_hex_count']}"
+        )
+    if audit["json_parse_errors"] != 0:
+        integrity_errors.append(
+            f"cert_json_parse_errors: count={audit['json_parse_errors']}"
+        )
+    if total_checked != producer_closed:
+        integrity_errors.append(
+            f"verifier_checked_count_mismatch: total_checked={total_checked} != producer_closed={producer_closed}"
+        )
+    if (passed + failed) != total_checked:
+        integrity_errors.append(
+            f"verifier_pass_fail_sum_mismatch: passed({passed})+failed({failed}) != total_checked({total_checked})"
+        )
+    expected_rc_ok = (verifier_returncode == 0) if failed == 0 else (verifier_returncode != 0)
+    if not expected_rc_ok:
+        integrity_errors.append(
+            f"verifier_exit_code_inconsistent: rc={verifier_returncode} with failed={failed}"
+        )
+
+    integrity_ok = len(integrity_errors) == 0
+
+    if integrity_ok:
+        # Per P1-3 and P1-4: failed certs return to unresolved; only independently verified count as closed.
+        verified_closed: int | None = passed
+        verified_rate: float | None = passed / total_input if total_input else 0.0
+        effective_unresolved: int | None = producer_unresolved + failed + not_verified
+    else:
+        # Fail-closed: NEVER estimate verified_closed when integrity checks fail.
+        verified_closed = None
+        verified_rate = None
+        effective_unresolved = None
+
+    return {
+        "integrity_ok": integrity_ok,
+        "integrity_errors": integrity_errors,
+        "closure_status": {
+            "total_input": total_input,
+            "producer_closed": producer_closed,
+            "independently_verified_closed": verified_closed,
+            "verification_failed": failed,
+            "not_verified": not_verified,
+            "unresolved": effective_unresolved,
+            "error": producer_error,
+            "producer_closure_rate": producer_closed / total_input if total_input else 0.0,
+            "independently_verified_closure_rate": verified_rate,
+        },
+    }
+
+
+def write_manifest_fail_closed(
+    manifest: dict,
+    canonical_out_path: Path,
+    diagnostic_out_path: Path,
+) -> int:
+    """Write canonical manifest on pass (rc=0) or diagnostic manifest on fail-closed (rc=1)."""
+    summary = manifest["holdout_verification_summary"]
+    all_integrity_ok = bool(summary.get("all_integrity_checks_passed", False))
+    if all_integrity_ok:
+        canonical_out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        print(
+            f"\nWrote {canonical_out_path} | "
+            f"verified={summary['total_independently_verified_closed']}/{summary['total_producer_closed']} "
+            f"(failed={summary['total_verification_failed']}, not_verified={summary['total_not_verified']}, "
+            f"integrity_ok={all_integrity_ok}) | "
+            f"wall={manifest['compute_accounting']['wall_sec']}s "
+            f"cpu~={manifest['compute_accounting']['total_cpu_hours_estimate']}h"
+        )
+        return 0
+
+    diagnostic_out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"\nERROR: Certificate integrity check FAILED (fail-closed). "
+        f"Formal projection blocked; diagnostic manifest saved to {diagnostic_out_path}",
+        file=sys.stderr,
+    )
+    return 1
+
+
 def process_holdout(spec: dict) -> dict:
     name = spec["name"]
     pc_path: Path = spec["pc_path"]
@@ -198,26 +320,21 @@ def process_holdout(spec: dict) -> dict:
     producer_error = int(gen_res["error"])
     total_input = int(gen_res["total_input"])
 
-    total_checked = int(ver_res["total_checked"])
-    passed = int(ver_res["passed"])
-    failed = int(ver_res["failed"])
-    not_verified = max(0, producer_closed - total_checked)
-
-    integrity_ok = (
-        total_input == len(input_records)
-        and producer_closed == audit["cert_line_count"]
-        and producer_closed == audit["unique_pc_hex_count"]
-        and audit["duplicate_pc_hex_count"] == 0
-        and audit["mismatched_pc_hex_count"] == 0
-        and audit["json_parse_errors"] == 0
-        and total_checked == producer_closed
-        and (passed + failed) == total_checked
-        and (p_ver.returncode == 0 if failed == 0 else p_ver.returncode != 0)
+    eval_res = evaluate_holdout_integrity(
+        total_input=total_input,
+        input_record_count=len(input_records),
+        producer_closed=producer_closed,
+        producer_unresolved=producer_unresolved,
+        producer_error=producer_error,
+        audit=audit,
+        ver_res=ver_res,
+        verifier_returncode=p_ver.returncode,
     )
-
-    # Per P1-3 and P1-4: failed certs return to unresolved; only independently verified count as closed
-    verified_closed = passed if integrity_ok else min(passed, audit["unique_pc_hex_count"] - audit["mismatched_pc_hex_count"])
-    effective_unresolved = producer_unresolved + failed + not_verified
+    integrity_ok = eval_res["integrity_ok"]
+    closure_status = eval_res["closure_status"]
+    verified_closed = closure_status["independently_verified_closed"]
+    failed = closure_status["verification_failed"]
+    total_checked = int(ver_res["total_checked"])
 
     print(
         f"[P1] {name:24s}: input={total_input} | producer_closed={producer_closed} | "
@@ -243,19 +360,10 @@ def process_holdout(spec: dict) -> dict:
         "verifier_version": ver_res.get("verifier_version", "unknown"),
         "verifier_exit_code": p_ver.returncode,
         "budget": {"max_graph_ms": 100, "max_bnb_nodes": 8192, "max_depth": 26, "poly_flags": 511},
-        "closure_status": {
-            "total_input": total_input,
-            "producer_closed": producer_closed,
-            "independently_verified_closed": verified_closed,
-            "verification_failed": failed,
-            "not_verified": not_verified,
-            "unresolved": effective_unresolved,
-            "error": producer_error,
-            "producer_closure_rate": producer_closed / total_input if total_input else 0.0,
-            "independently_verified_closure_rate": verified_closed / total_input if total_input else 0.0,
-        },
+        "closure_status": closure_status,
         "integrity_audit": {
             "integrity_ok": integrity_ok,
+            "integrity_errors": eval_res["integrity_errors"],
             **audit,
         },
         "producer_result": {
@@ -351,7 +459,7 @@ def verify_danzer_boundary_pair() -> dict:
     }
 
 
-def main() -> None:
+def main() -> int:
     CERT_OUT_DIR.mkdir(parents=True, exist_ok=True)
     t_all = time.time()
 
@@ -361,10 +469,14 @@ def main() -> None:
     danzer_boundary = verify_danzer_boundary_pair()
 
     total_producer_closed = sum(e["closure_status"]["producer_closed"] for e in holdout_entries)
-    total_verified_closed = sum(e["closure_status"]["independently_verified_closed"] for e in holdout_entries)
     total_failed = sum(e["closure_status"]["verification_failed"] for e in holdout_entries)
     total_not_verified = sum(e["closure_status"]["not_verified"] for e in holdout_entries)
     all_integrity_ok = all(e["integrity_audit"]["integrity_ok"] for e in holdout_entries)
+    total_verified_closed: int | None = (
+        sum(int(e["closure_status"]["independently_verified_closed"]) for e in holdout_entries)
+        if all_integrity_ok
+        else None
+    )
 
     total_gen_cpu_sec = sum(float(e["producer_result"]["cpu_sec"]) for e in holdout_entries) + sum(
         float(c["producer_cpu_sec"]) for c in danzer_boundary["closed_boundary_classes"]
@@ -397,6 +509,7 @@ def main() -> None:
             "total_verification_failed": total_failed,
             "total_not_verified": total_not_verified,
             "all_integrity_checks_passed": all_integrity_ok,
+            "formal_projection_allowed": all_integrity_ok,
         },
         "holdout_corpora": {e["corpus_name"]: e for e in holdout_entries},
         "danzer_boundary_verification": danzer_boundary,
@@ -409,14 +522,12 @@ def main() -> None:
         },
     }
 
-    out_path = RESULTS_DIR / "m7c_certificate_verification_manifest.json"
-    out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(
-        f"\nWrote {out_path} | verified={total_verified_closed}/{total_producer_closed} "
-        f"(failed={total_failed}, not_verified={total_not_verified}, integrity_ok={all_integrity_ok}) | "
-        f"wall={manifest['compute_accounting']['wall_sec']}s cpu~={manifest['compute_accounting']['total_cpu_hours_estimate']}h"
+    return write_manifest_fail_closed(
+        manifest=manifest,
+        canonical_out_path=RESULTS_DIR / "m7c_certificate_verification_manifest.json",
+        diagnostic_out_path=RESULTS_DIR / "m7c_certificate_verification_manifest.diagnostic.json",
     )
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
