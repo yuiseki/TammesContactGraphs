@@ -336,6 +336,36 @@ static int miv_cos_0_pi(MIval *out, const MIval *th) {
     return miv_finite(out) ? 1 : 0;
 }
 
+/* cos on [0, 2*pi]; returns -1 if th strictly outside [0, 2*pi], 1 if ok, 0 if non-finite */
+static int miv_cos_0_2pi(MIval *out, const MIval *th) {
+    if (!miv_finite(th)) return 0;
+    if (mpfr_sgn(th->hi) < 0 || mpfr_cmp(th->lo, G_TWO_PI.hi) > 0) return -1;
+    mpfr_t a, b, zero, ca_lo, cb_lo, ca_hi, cb_hi;
+    mpfr_init2(a, PREC); mpfr_init2(b, PREC); mpfr_init2(zero, PREC);
+    mpfr_init2(ca_lo, PREC); mpfr_init2(cb_lo, PREC);
+    mpfr_init2(ca_hi, PREC); mpfr_init2(cb_hi, PREC);
+    mpfr_set_ui(zero, 0, MPFR_RNDN);
+    mpfr_max(a, th->lo, zero, MPFR_RNDD);
+    mpfr_min(b, th->hi, G_TWO_PI.hi, MPFR_RNDU);
+    if (mpfr_cmp(a, G_PI.hi) <= 0 && mpfr_cmp(b, G_PI.lo) >= 0) {
+        mpfr_set_si(out->lo, -1, MPFR_RNDD);
+    } else {
+        mpfr_cos(ca_lo, a, MPFR_RNDD);
+        mpfr_cos(cb_lo, b, MPFR_RNDD);
+        mpfr_min(out->lo, ca_lo, cb_lo, MPFR_RNDD);
+    }
+    if (mpfr_sgn(a) <= 0 || mpfr_cmp(b, G_TWO_PI.lo) >= 0) {
+        mpfr_set_si(out->hi, 1, MPFR_RNDU);
+    } else {
+        mpfr_cos(ca_hi, a, MPFR_RNDU);
+        mpfr_cos(cb_hi, b, MPFR_RNDU);
+        mpfr_max(out->hi, ca_hi, cb_hi, MPFR_RNDU);
+    }
+    mpfr_clear(a); mpfr_clear(b); mpfr_clear(zero);
+    mpfr_clear(ca_lo); mpfr_clear(cb_lo); mpfr_clear(ca_hi); mpfr_clear(cb_hi);
+    return miv_finite(out) ? 1 : 0;
+}
+
 /* sin on [0, pi] */
 static int miv_sin_0_pi(MIval *out, const MIval *th) {
     if (!miv_finite(th)) return 0;
@@ -1369,6 +1399,7 @@ typedef struct {
     int v_inc_var[MAXN][MAXDEG];
     int v_inc_face[MAXN][MAXDEG];
     int v_inc_fpos[MAXN][MAXDEG];
+    int v_sector_var[MAXN][MAXDEG];
     int v_tri_count[MAXN];
     int face_min_rattlers[MAXF];
 } Graph;
@@ -1445,6 +1476,9 @@ static int decode_pc_hex(const char *hex, Graph *g) {
     }
     if (g->n - g->e + g->f_total != 2) return 0;
 
+    for (int v = 0; v < g->n; ++v)
+        for (int r = 0; r < MAXDEG; ++r) g->v_sector_var[v][r] = -2;
+
     g->n_vars = 0;
     for (int fid = 0; fid < g->f_total; ++fid) {
         int L = g->flen[fid];
@@ -1464,6 +1498,13 @@ static int decode_pc_hex(const char *hex, Graph *g) {
             g->v_inc_var[v][k] = g->face_var_idx[fid][t];
             g->v_inc_face[v][k] = fid;
             g->v_inc_fpos[v][k] = t;
+            int b_next = g->fverts[fid][(t + 1) % L];
+            for (int r = 0; r < g->deg[v]; ++r) {
+                if (g->nbr[v][r] == b_next) {
+                    g->v_sector_var[v][r] = g->face_var_idx[fid][t];
+                    break;
+                }
+            }
             if (L == 3) g->v_tri_count[v]++;
         }
     }
@@ -3052,7 +3093,8 @@ cleanup:
 /* Returns: 1 = feasible (possibly tightened u_iv/box), -1 = CERTIFIED contradiction, 0 = inconclusive */
 static int contract_gram_mpfr(
     const Graph *g, int poly_flags, MIval *u_iv, MAngleBox *box,
-    uint32_t placed, const MVec3 pos[MAXN])
+    uint32_t placed, const MVec3 pos[MAXN],
+    MIval G_out[MAXN][MAXN])
 {
     MIval G[MAXN][MAXN];
     for (int i = 0; i < g->n; ++i) {
@@ -3119,6 +3161,44 @@ static int contract_gram_mpfr(
                     miv_set(&G[w][b], &nv); miv_set(&G[b][w], &nv);
                 }
             }
+        }
+        if (res != 1) break;
+
+        /* 1b. Cyclic vertex-star 2-sector sum -> 2-hop Gram across adjacent sectors */
+        {
+            MIval a_iv; miv_init(&a_iv); miv_alpha(&a_iv, u_iv);
+            for (int v = 0; v < g->n && res == 1; ++v) {
+                int dv = g->deg[v];
+                if (dv < 4) continue;
+                for (int r = 0; r < dv; ++r) {
+                    int r1 = (r + 1) % dv;
+                    int r2 = (r + 2) % dv;
+                    int s0 = g->v_sector_var[v][r];
+                    int s1 = g->v_sector_var[v][r1];
+                    if (s0 < -1 || s1 < -1) continue;
+                    const MIval *ang0 = (s0 == -1) ? &a_iv : &box->var[s0];
+                    const MIval *ang1 = (s1 == -1) ? &a_iv : &box->var[s1];
+                    miv_add(&th, ang0, ang1);
+                    int crc = miv_cos_0_2pi(&cth, &th);
+                    if (crc == -1) { res = -1; break; }
+                    if (crc != 1) continue;
+                    int j0 = g->nbr[v][r];
+                    int j2 = g->nbr[v][r2];
+                    miv_mul(&prod, &om_u2, &cth);
+                    miv_add(&gwb, &u2, &prod);
+                    miv_inter(&nv, &G[j0][j2], &gwb);
+                    if (miv_empty(&nv)) { res = -1; break; }
+                    if (miv_finite(&nv)) {
+                        mpfr_t dl, dh; mpfr_init2(dl, PREC); mpfr_init2(dh, PREC);
+                        mpfr_sub(dl, nv.lo, G[j0][j2].lo, MPFR_RNDN);
+                        mpfr_sub(dh, G[j0][j2].hi, nv.hi, MPFR_RNDN);
+                        if (mpfr_cmp_d(dl, 1e-10) > 0 || mpfr_cmp_d(dh, 1e-10) > 0) changed = 1;
+                        mpfr_clear(dl); mpfr_clear(dh);
+                        miv_set(&G[j0][j2], &nv); miv_set(&G[j2][j0], &nv);
+                    }
+                }
+            }
+            miv_clear(&a_iv);
         }
         if (res != 1) break;
 
@@ -3312,6 +3392,11 @@ static int contract_gram_mpfr(
     }
 
 cleanup:
+    if (G_out != NULL && res == 1) {
+        for (int i = 0; i < g->n; ++i) {
+            for (int j = 0; j < g->n; ++j) miv_set(&G_out[i][j], &G[i][j]);
+        }
+    }
     for (int i = 0; i < g->n; ++i) {
         for (int j = 0; j < g->n; ++j) miv_clear(&G[i][j]);
     }
@@ -3321,6 +3406,91 @@ cleanup:
     miv_clear(&gab2); miv_clear(&sab2); miv_clear(&sab); miv_clear(&gbc2); miv_clear(&sbc2);
     miv_clear(&sbc); miv_clear(&base); miv_clear(&rad); miv_clear(&bnd);
     return res;
+}
+
+/* ---------------- M8a Track C: Exact GMP mpq_t Equilibrium Stress Farkas Verifier ---------------- */
+#define MAX_STRESS_VARS 96
+
+static int verify_stress_farkas_mpq(
+    const Graph *g, const MIval *u_iv, MIval G[MAXN][MAXN],
+    const YPair *yp, int n_yp)
+{
+    if (n_yp <= 0) return 0;
+    int edge_id[MAXN][MAXN];
+    for (int i = 0; i < g->n; ++i)
+        for (int j = 0; j < g->n; ++j) edge_id[i][j] = -1;
+    int n_edges = 0;
+    for (int u = 0; u < g->n; ++u) {
+        for (int v = u + 1; v < g->n; ++v) {
+            if ((g->adj_mask[u] >> v) & 1U) {
+                if (n_edges >= MAX_STRESS_VARS) return 0;
+                edge_id[u][v] = n_edges;
+                edge_id[v][u] = n_edges;
+                n_edges++;
+            }
+        }
+    }
+    if (n_edges <= 0) return 0;
+
+    MIval one, u2, one_m_u2, C, prod;
+    miv_init(&one); miv_init(&u2); miv_init(&one_m_u2); miv_init(&C); miv_init(&prod);
+    miv_set_pt_d(&one, 1.0);
+    miv_sqr(&u2, u_iv);
+    miv_sub(&one_m_u2, &one, &u2);
+
+    mpq_t c_q[MAX_STRESS_VARS];
+    for (int e = 0; e < n_edges; ++e) { mpq_init(c_q[e]); mpq_set_si(c_q[e], 0, 1); }
+    mpq_t y_q, q_c, term;
+    mpq_init(y_q); mpq_init(q_c); mpq_init(term);
+
+    int ok = 1;
+    int max_cr = 2 * g->n * g->n;
+    for (int m = 0; m < n_yp; ++m) {
+        int cr = yp[m].idx;
+        double yv = yp[m].val;
+        if (!isfinite(yv) || yv <= 0.0 || cr < 0 || cr >= max_cr) { ok = 0; break; }
+        int s = cr & 1;
+        int pair = cr >> 1;
+        int i = pair / g->n;
+        int k = pair % g->n;
+        if (i == k || i < 0 || i >= g->n || k < 0 || k >= g->n) { ok = 0; break; }
+
+        mpq_set_d(y_q, yv);
+        int ik_edge = ((g->adj_mask[i] >> k) & 1U) ? 1 : 0;
+        for (int idx = 0; idx < g->deg[i]; ++idx) {
+            int j = g->nbr[i][idx];
+            int eid = edge_id[i][j];
+            if (eid < 0) { ok = 0; break; }
+            if (ik_edge) {
+                if (j == k) miv_set(&C, &one_m_u2);
+                else miv_sub(&C, &G[j][k], &u2);
+            } else {
+                miv_mul(&prod, u_iv, &G[i][k]);
+                miv_sub(&C, &G[j][k], &prod);
+            }
+            if (!miv_finite(&C)) { ok = 0; break; }
+            if (s == 0) {
+                mpfr_to_mpq_exact(q_c, C.lo);
+            } else {
+                mpfr_to_mpq_exact(q_c, C.hi);
+                mpq_neg(q_c, q_c);
+            }
+            mpq_mul(term, y_q, q_c);
+            mpq_add(c_q[eid], c_q[eid], term);
+        }
+        if (!ok) break;
+    }
+
+    if (ok) {
+        for (int e = 0; e < n_edges; ++e) {
+            if (mpq_sgn(c_q[e]) <= 0) { ok = 0; break; }
+        }
+    }
+
+    mpq_clear(y_q); mpq_clear(q_c); mpq_clear(term);
+    for (int e = 0; e < n_edges; ++e) mpq_clear(c_q[e]);
+    miv_clear(&one); miv_clear(&u2); miv_clear(&one_m_u2); miv_clear(&C); miv_clear(&prod);
+    return ok;
 }
 
 /* ---------------- M7c Track D: 128-bit MPFR Interval AD Mean-Value + Krawczyk ---------------- */
@@ -3911,7 +4081,8 @@ enum {
     TNODE_CONTRACT_LP_BOUND = 7,
     TNODE_CONTRACT_GRAM = 8,
     TNODE_CONTRACT_KRAWCZYK = 9,
-    TNODE_CONTRACT_EMPTY = 10
+    TNODE_CONTRACT_EMPTY = 10,
+    TNODE_STRESS_LP_LEAF = 11
 };
 
 typedef struct {
@@ -3987,6 +4158,7 @@ static int parse_tree_node(const char **p, ParsedTree *tr) {
             else if (typ == 'G') tn->kind = TNODE_CONTRACT_GRAM;
             else if (typ == 'K') tn->kind = TNODE_CONTRACT_KRAWCZYK;
             else if (typ == 'E') tn->kind = TNODE_CONTRACT_EMPTY;
+            else if (typ == 'S') tn->kind = TNODE_STRESS_LP_LEAF;
             else return -1;
         } else if (key == 'm') {
             char *end = NULL;
@@ -4094,6 +4266,7 @@ static int verify_nested_tree_dfs(
     int enable_mv_ineq,
     int enable_krawczyk,
     int allow_danzer_ball,
+    int allow_stress,
     int sa,
     int sb,
     const MIval *u_iv,
@@ -4204,6 +4377,27 @@ static int verify_nested_tree_dfs(
     } else if (tn->kind == TNODE_LP_LEAF) {
         ok = verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &abox);
         if (!ok) set_fail_reason("lp_leaf_farkas_failed");
+    } else if (tn->kind == TNODE_STRESS_LP_LEAF) {
+        if (!allow_stress) {
+            ok = 0;
+            set_fail_reason("stress_leaf_not_allowed");
+        } else {
+            MIval G_mpfr[MAXN][MAXN];
+            for (int i = 0; i < g->n; ++i)
+                for (int j = 0; j < g->n; ++j) miv_init(&G_mpfr[i][j]);
+            int grc = contract_gram_mpfr(g, poly_flags, &u_cur, &abox, placed, pos, G_mpfr);
+            if (grc == -1) {
+                ok = 1;
+            } else if (grc == 1) {
+                ok = verify_stress_farkas_mpq(g, &u_cur, G_mpfr, &tr->duals[tn->arg1], tn->arg2);
+                if (!ok) set_fail_reason("stress_leaf_farkas_failed");
+            } else {
+                ok = 0;
+                set_fail_reason("stress_leaf_gram_inconclusive");
+            }
+            for (int i = 0; i < g->n; ++i)
+                for (int j = 0; j < g->n; ++j) miv_clear(&G_mpfr[i][j]);
+        }
     } else if (tn->kind == TNODE_DANZER_BALL) {
         if (!allow_danzer_ball) {
             ok = 0;
@@ -4220,7 +4414,7 @@ static int verify_nested_tree_dfs(
             if (dir == 0) {
                 /* Refute [lo, bnd], tighten lo -> bnd */
                 if (mpfr_cmp(bnd_mp, abox.var[vi].lo) <= 0) {
-                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                                 sa, sb, &u_cur, &abox, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
                 } else if (mpfr_cmp(bnd_mp, abox.var[vi].hi) >= 0) {
                     ok = verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &abox);
@@ -4232,7 +4426,7 @@ static int verify_nested_tree_dfs(
                     mpfr_set(probe.var[vi].hi, bnd_mp, MPFR_RNDU);
                     mpfr_set(child.var[vi].lo, bnd_mp, MPFR_RNDD);
                     if (verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &probe)) {
-                        ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                        ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                                     sa, sb, &u_cur, &child, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
                     } else {
                         set_fail_reason("obbt_farkas_failed");
@@ -4242,7 +4436,7 @@ static int verify_nested_tree_dfs(
             } else {
                 /* dir == 1: Refute [bnd, hi], tighten hi -> bnd */
                 if (mpfr_cmp(bnd_mp, abox.var[vi].hi) >= 0) {
-                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                                 sa, sb, &u_cur, &abox, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
                 } else if (mpfr_cmp(bnd_mp, abox.var[vi].lo) <= 0) {
                     ok = verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &abox);
@@ -4254,7 +4448,7 @@ static int verify_nested_tree_dfs(
                     mpfr_set(probe.var[vi].lo, bnd_mp, MPFR_RNDD);
                     mpfr_set(child.var[vi].hi, bnd_mp, MPFR_RNDU);
                     if (verify_s1_exact_mpq(g, &u_cur, &tr->duals[tn->arg1], tn->arg2, poly_flags, &probe)) {
-                        ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                        ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                                     sa, sb, &u_cur, &child, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
                     } else {
                         set_fail_reason("obbt_farkas_failed");
@@ -4268,10 +4462,10 @@ static int verify_nested_tree_dfs(
         }
     } else if (tn->kind == TNODE_CONTRACT_GRAM) {
         if (tn->left >= 0) {
-            int grc = contract_gram_mpfr(g, poly_flags, &u_cur, &abox, placed, pos);
+            int grc = contract_gram_mpfr(g, poly_flags, &u_cur, &abox, placed, pos, NULL);
             if (grc == -1) ok = 1;
             else if (grc == 1) {
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &abox, placed, pos, &ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
             } else {
                 set_fail_reason("gram_contraction_inconclusive");
@@ -4285,7 +4479,7 @@ static int verify_nested_tree_dfs(
             if (krc == -1) ok = 1;
             else if (krc == 1) {
                 TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
             } else {
                 set_fail_reason("krawczyk_contraction_inconclusive");
@@ -4295,7 +4489,7 @@ static int verify_nested_tree_dfs(
         }
     } else if (tn->kind == TNODE_CONTRACT_EMPTY) {
         if (tn->var == 0) {
-            ok = (contract_gram_mpfr(g, poly_flags, &u_cur, &abox, placed, pos) == -1) ? 1 : 0;
+            ok = (contract_gram_mpfr(g, poly_flags, &u_cur, &abox, placed, pos, NULL) == -1) ? 1 : 0;
             if (!ok) set_fail_reason("contract_empty_gram_not_empty");
         } else if (tn->var == 1) {
             ok = (contract_krawczyk_mpfr(g, sa, sb, &u_cur, &abox, &ts, enable_mv_ineq, enable_krawczyk) == -1) ? 1 : 0;
@@ -4309,18 +4503,18 @@ static int verify_nested_tree_dfs(
             mpfr_set_d(mid_mp, tn->mid, MPFR_RNDN);
             TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
             if (mpfr_cmp(mid_mp, u_cur.lo) <= 0) {
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
             } else if (mpfr_cmp(mid_mp, u_cur.hi) >= 0) {
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
             } else {
                 MIval ul, ur; miv_init(&ul); miv_init(&ur);
                 mpfr_set(ul.lo, u_cur.lo, MPFR_RNDD); mpfr_set(ul.hi, mid_mp, MPFR_RNDU);
                 mpfr_set(ur.lo, mid_mp, MPFR_RNDD); mpfr_set(ur.hi, u_cur.hi, MPFR_RNDU);
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &ul, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->left, depth + 1)
-                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &ur, &abox, 0, pos, &empty_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
                 miv_clear(&ul); miv_clear(&ur);
             }
@@ -4336,10 +4530,10 @@ static int verify_nested_tree_dfs(
             TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
             const TapeState *child_ts = tn->arg1 ? &empty_ts : &ts;
             if (mpfr_cmp(mid_mp, abox.var[tn->var].lo) <= 0) {
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &abox, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
             } else if (mpfr_cmp(mid_mp, abox.var[tn->var].hi) >= 0) {
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &abox, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->left, depth + 1);
             } else {
                 MAngleBox bl, br;
@@ -4347,9 +4541,9 @@ static int verify_nested_tree_dfs(
                 mab_copy(&bl, &abox, g->n_vars); mab_copy(&br, &abox, g->n_vars);
                 mpfr_set(bl.var[tn->var].hi, mid_mp, MPFR_RNDU);
                 mpfr_set(br.var[tn->var].lo, mid_mp, MPFR_RNDD);
-                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &bl, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->left, depth + 1)
-                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                  && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                             sa, sb, &u_cur, &br, child_placed, pos, child_ts, -1, -1, -1, 0, tr, tn->right, depth + 1);
                 mab_clear(&bl, g->n_vars); mab_clear(&br, g->n_vars);
             }
@@ -4365,9 +4559,9 @@ static int verify_nested_tree_dfs(
             ((g->adj_mask[w] >> a) & 1U) && ((g->adj_mask[w] >> b) & 1U) &&
             tn->left >= 0 && tn->right >= 0)
         {
-            ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+            ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                         sa, sb, &u_cur, &abox, placed, pos, &ts, w, a, b, +1, tr, tn->left, depth + 1)
-              && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+              && verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                         sa, sb, &u_cur, &abox, placed, pos, &ts, w, a, b, -1, tr, tn->right, depth + 1);
         } else {
             set_fail_reason("split_r3_invalid");
@@ -4393,7 +4587,7 @@ static int verify_nested_tree_dfs(
                     int already = 0;
                     for (int k = 0; k < ts2.n_used_hinges; ++k) if (ts2.used_hinges[k] == vi) { already = 1; break; }
                     if (!already && ts2.n_used_hinges < MAX_AD_DIM - 1) ts2.used_hinges[ts2.n_used_hinges++] = vi;
-                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball,
+                    ok = verify_nested_tree_dfs(g, poly_flags, enable_feedback, enable_mv_ineq, enable_krawczyk, allow_danzer_ball, allow_stress,
                                                 sa, sb, &u_cur, &abox, pl2, pos, &ts2, -1, -1, -1, 0, tr, tn->left, depth + 1);
                 } else {
                     set_fail_reason("place_hinge_failed");
@@ -4511,8 +4705,10 @@ int main(int argc, char **argv) {
     }
     const char *path = argv[1];
     int max_certs = 0;
+    int allow_custom_u = 0;
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--max-certs") == 0 && i + 1 < argc) max_certs = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--allow-custom-u") == 0) allow_custom_u = 1;
     }
 
     FILE *fp = fopen(path, "r");
@@ -4534,9 +4730,13 @@ int main(int argc, char **argv) {
     int n_fail_samples = 0;
 
     int total = 0, passed = 0, failed = 0;
-    int st_tot[7] = {0}, st_pass[7] = {0}, st_fail[7] = {0};
-    double st_ms[7] = {0};
-    const char *st_names[7] = {"S0_rattler_cap", "S1_angle_lp", "S2_interval_prop", "S3_rigid_3d_ia", "S3_bnb_3d_ia", "S3_tree_3d_ia", "S3_danzer_ball_tree"};
+    int st_tot[9] = {0}, st_pass[9] = {0}, st_fail[9] = {0};
+    double st_ms[9] = {0};
+    const char *st_names[9] = {
+        "S0_rattler_cap", "S1_angle_lp", "S2_interval_prop",
+        "S3_rigid_3d_ia", "S3_bnb_3d_ia", "S3_tree_3d_ia", "S3_danzer_ball_tree",
+        "S4_optimality_stress_infeasible", "S3_optimality_tree_3d_ia"
+    };
     double t_start = now_ms();
 
     while (fgets(line, sizeof(line), fp)) {
@@ -4563,7 +4763,10 @@ int main(int argc, char **argv) {
                 MIval u_iv;
                 miv_init(&u_iv);
                 miv_set_d(&u_iv, ulo, uhi);
-                if (check_u_enclosure_strict(&g, &u_iv)) {
+                int u_ok = allow_custom_u
+                    ? (miv_finite(&u_iv) && !miv_empty(&u_iv) && mpfr_cmp_d(u_iv.lo, -1.0) > 0 && mpfr_cmp_d(u_iv.hi, 1.0) < 0)
+                    : check_u_enclosure_strict(&g, &u_iv);
+                if (u_ok) {
                     int poly_flags = 0, feedback = 0, mv_ineq = 0, krawczyk = 0;
                     extract_int_field(line, "poly_flags", &poly_flags);
                     extract_int_field(line, "feedback", &feedback);
@@ -4588,13 +4791,77 @@ int main(int argc, char **argv) {
                         } else {
                             set_fail_reason("s2_missing_u_splits");
                         }
+                    } else if (strcmp(stage, "S4_optimality_stress_infeasible") == 0) {
+                        s_idx = 7;
+                        const char *tp = strstr(line, "\"tree\":{");
+                        int sa = 0, sb = 0;
+                        if (tp && extract_seed_field(line, &sa, &sb) &&
+                            sa >= 0 && sa < g.n && sb >= 0 && sb < g.n && ((g.adj_mask[sa] >> sb) & 1U))
+                        {
+                            const char *cur = tp + 7;
+                            ptree.count = 0;
+                            ptree.dual_len = 0;
+                            int root_idx = parse_tree_node(&cur, &ptree);
+                            if (root_idx >= 0) {
+                                MAngleBox root_box;
+                                mab_init(&root_box, g.n_vars);
+                                init_mangle_box(&g, &u_iv, &root_box);
+                                MVec3 dummy_pos[MAXN];
+                                for (int i = 0; i < MAXN; ++i) mvec_init(&dummy_pos[i]);
+                                TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
+                                ok = verify_nested_tree_dfs(&g, poly_flags, feedback, mv_ineq, krawczyk, 0, 1, sa, sb, &u_iv, &root_box, 0, dummy_pos, &empty_ts,
+                                                            -1, -1, -1, 0, &ptree, root_idx, 0);
+                                for (int i = 0; i < MAXN; ++i) mvec_clear(&dummy_pos[i]);
+                                mab_clear(&root_box, g.n_vars);
+                                if (!ok) set_fail_reason("s4_tree_verification_failed");
+                            } else {
+                                set_fail_reason("s4_tree_parse_error");
+                            }
+                        } else {
+                        int n_yp = extract_y_field(line, yp, MAX_LP_ROWS);
+                        if (n_yp > 0) {
+                            MAngleBox root_box;
+                            mab_init(&root_box, g.n_vars);
+                            init_mangle_box(&g, &u_iv, &root_box);
+                            int prc = propagate_mangles(&g, &u_iv, poly_flags, &root_box);
+                            if (prc == -1) {
+                                ok = 1;
+                            } else if (prc == 1) {
+                                MVec3 dummy_pos[MAXN];
+                                for (int i = 0; i < MAXN; ++i) mvec_init(&dummy_pos[i]);
+                                MIval G_mpfr[MAXN][MAXN];
+                                for (int i = 0; i < g.n; ++i)
+                                    for (int j = 0; j < g.n; ++j) miv_init(&G_mpfr[i][j]);
+                                int grc = contract_gram_mpfr(&g, poly_flags, &u_iv, &root_box, 0, dummy_pos, G_mpfr);
+                                if (grc == -1) {
+                                    ok = 1;
+                                } else if (grc == 1) {
+                                    ok = verify_stress_farkas_mpq(&g, &u_iv, G_mpfr, yp, n_yp);
+                                    if (!ok) set_fail_reason("s4_stress_farkas_failed");
+                                } else {
+                                    set_fail_reason("s4_gram_inconclusive");
+                                }
+                                for (int i = 0; i < g.n; ++i)
+                                    for (int j = 0; j < g.n; ++j) miv_clear(&G_mpfr[i][j]);
+                                for (int i = 0; i < MAXN; ++i) mvec_clear(&dummy_pos[i]);
+                            } else {
+                                set_fail_reason("s4_prop_inconclusive");
+                            }
+                            mab_clear(&root_box, g.n_vars);
+                        } else {
+                            set_fail_reason("s4_y_parse_failed");
+                        }
+                        }
                     } else if (strcmp(stage, "S3_rigid_3d_ia") == 0 || strcmp(stage, "S3_bnb_3d_ia") == 0 ||
-                               strcmp(stage, "S3_tree_3d_ia") == 0 || strcmp(stage, "S3_danzer_ball_tree") == 0) {
+                               strcmp(stage, "S3_tree_3d_ia") == 0 || strcmp(stage, "S3_danzer_ball_tree") == 0 ||
+                               strcmp(stage, "S3_optimality_tree_3d_ia") == 0) {
                         int allow_danzer = 0;
+                        int allow_stress = 0;
                         if (strcmp(stage, "S3_rigid_3d_ia") == 0) s_idx = 3;
                         else if (strcmp(stage, "S3_bnb_3d_ia") == 0) s_idx = 4;
                         else if (strcmp(stage, "S3_tree_3d_ia") == 0) s_idx = 5;
-                        else { s_idx = 6; allow_danzer = 1; }
+                        else if (strcmp(stage, "S3_danzer_ball_tree") == 0) { s_idx = 6; allow_danzer = 1; }
+                        else { s_idx = 8; allow_stress = 1; }
 
                         int sa = 0, sb = 0;
                         const char *tp = strstr(line, "\"tree\":{");
@@ -4612,7 +4879,7 @@ int main(int argc, char **argv) {
                                 MVec3 dummy_pos[MAXN];
                                 for (int i = 0; i < MAXN; ++i) mvec_init(&dummy_pos[i]);
                                 TapeState empty_ts; memset(&empty_ts, 0, sizeof(empty_ts));
-                                ok = verify_nested_tree_dfs(&g, poly_flags, feedback, mv_ineq, krawczyk, allow_danzer, sa, sb, &u_iv, &root_box, 0, dummy_pos, &empty_ts,
+                                ok = verify_nested_tree_dfs(&g, poly_flags, feedback, mv_ineq, krawczyk, allow_danzer, allow_stress, sa, sb, &u_iv, &root_box, 0, dummy_pos, &empty_ts,
                                                             -1, -1, -1, 0, &ptree, root_idx, 0);
                                 for (int i = 0; i < MAXN; ++i) mvec_clear(&dummy_pos[i]);
                                 mab_clear(&root_box, g.n_vars);
@@ -4620,7 +4887,8 @@ int main(int argc, char **argv) {
                             } else {
                                 set_fail_reason("tree_parse_error");
                             }
-                        } else if (strcmp(stage, "S3_tree_3d_ia") != 0 && strcmp(stage, "S3_danzer_ball_tree") != 0) {
+                        } else if (strcmp(stage, "S3_tree_3d_ia") != 0 && strcmp(stage, "S3_danzer_ball_tree") != 0 &&
+                                   strcmp(stage, "S3_optimality_tree_3d_ia") != 0) {
                             int nodes = 128;
                             extract_int_field(line, "nodes", &nodes);
                             if (extract_seed_field(line, &sa, &sb)) {
@@ -4646,6 +4914,34 @@ int main(int argc, char **argv) {
             set_fail_reason("header_or_pc_decode_failed");
         }
 
+        if (ok) {
+            char rkind[64] = "";
+            if (extract_str_field(line, "refutation_kind", rkind, sizeof(rkind))) {
+                int is_opt_stage = (strcmp(stage, "S4_optimality_stress_infeasible") == 0 ||
+                                    strcmp(stage, "S3_optimality_tree_3d_ia") == 0);
+                int is_danzer_stage = (strcmp(stage, "S3_danzer_ball_tree") == 0);
+                if (strcmp(rkind, "geometrically_infeasible") == 0) {
+                    if (is_opt_stage || is_danzer_stage) {
+                        ok = 0;
+                        set_fail_reason("refutation_kind_mismatch");
+                    }
+                } else if (strcmp(rkind, "optimality_infeasible") == 0) {
+                    if (!is_opt_stage) {
+                        ok = 0;
+                        set_fail_reason("refutation_kind_mismatch");
+                    }
+                } else if (strcmp(rkind, "boundary_no_strict_improvement") == 0) {
+                    if (!is_danzer_stage) {
+                        ok = 0;
+                        set_fail_reason("refutation_kind_mismatch");
+                    }
+                } else {
+                    ok = 0;
+                    set_fail_reason("unknown_refutation_kind");
+                }
+            }
+        }
+
         double dt = now_ms() - t0;
         st_tot[s_idx]++;
         st_ms[s_idx] += dt;
@@ -4666,7 +4962,7 @@ int main(int argc, char **argv) {
 
     printf("{\n");
     printf("  \"verifier\": \"strict_mpfr_128bit_and_exact_gmp_mpq\",\n");
-    printf("  \"verifier_version\": \"m2-strict-mpfr-v4.1\",\n");
+    printf("  \"verifier_version\": \"m2-strict-mpfr-v5.0\",\n");
     printf("  \"total_checked\": %d,\n", total);
     printf("  \"passed\": %d,\n", passed);
     printf("  \"failed\": %d,\n", failed);
@@ -4675,7 +4971,7 @@ int main(int argc, char **argv) {
     printf("  \"mean_ms_per_cert\": %.4f,\n", total ? wall_ms / (double)total : 0.0);
     printf("  \"by_stage\": {\n");
     int first = 1;
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 9; ++i) {
         if (st_tot[i] == 0) continue;
         printf("    %s\"%s\": {\"total\": %d, \"passed\": %d, \"failed\": %d, \"time_ms\": %.3f, \"mean_ms\": %.4f}\n",
                first ? "" : ",", st_names[i], st_tot[i], st_pass[i], st_fail[i],
