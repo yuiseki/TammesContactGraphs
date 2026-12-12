@@ -39,7 +39,7 @@ jobs:
         run: |
           python3 scripts/classify_danzer_subgraphs.py
 
-      - name: Run Python M7b and M7c soundness and closure regression tests
+      - name: Run Python M7b and M7c soundness, closure, and projection invariant tests
         run: |
-          python3 -m unittest tests/test_m7b_closure.py tests/test_m7c_contraction.py -v
+          python3 -m unittest tests/test_m7b_closure.py tests/test_m7c_contraction.py tests/test_m7c_projection_invariants.py -v
           python3 scripts/stage0_ledger.py validate --ledger results/stage0_cpu_ledger.json

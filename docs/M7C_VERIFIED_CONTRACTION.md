@@ -1,20 +1,24 @@
 # M7c Verified Interval Contraction: Empirical Evaluation & Gate Assessment
 
-## 1. Executive Summary & Gate Decision
+> **Canonical Repaired Artifacts**: This document reflects the pre-merge repaired evaluation in `results/m7c_residual_pilot_repaired.json` and `results/m7c_certificate_verification_manifest.json` (see `docs/M7C_PRE_MERGE_REPAIR.md`). Historical `results/m7c_residual_pilot.json` is retained untouched for auditability.
 
-- **Gate Decision**: **NO-GO** for immediate N=17 production enumeration (`37.63%` overall residual reduction, below the `50%` CONDITIONAL GO and `90%` GO thresholds).
-- **Soundness Verification**: **300 / 300 (100.00%)** sampled certificates across all three disjoint unseen holdouts passed independent 128-bit MPFR & exact GMP `mpq_t` zero-search verification (`verify_m2_strict_mpfr.c`), plus **2 / 2 (100.00%)** Danzer boundary closure certificates (`e=34`, `e=33` idx=1) and **0 / 40** false refutations on the 40 convex E2-eligible Danzer spanning subgraphs (`--danzer-ball` off).
-- **Headline Finding**: Algebraic 3-point & 4-point Gram-matrix propagation (`CONTRACT_GRAM`, `"t":"G"`) delivers a **9×–12× closure jump** over M7b on the hardest M7b-surviving `n=16, 17` spherical linkages (`0.3%–5.0%` → `37.3%–46.7%`) while cutting solver CPU time by **~31%–45%** on the 300-graph benchmarks. However, a ~57%–62% residual tail remains (`~1,781,598` projected remaining graphs vs. M7b's `2,856,316`), demonstrating that local 4-point Gram propagation + root-level OBBT + local Krawczyk is not yet sufficient to cross the 50% / 90% closure gates without higher-order global rigidity / SDP / multi-face contraction.
+## 1. Executive Summary & Five Independent Judgments
 
----
+- **Production Enumeration Readiness**: **NO-GO** (`38.23%` overall residual reduction from canonical M7b baseline, leaving `~1,764,471` projected unresolved candidates—`82.21%` at `n=17` and `15.54%` at `n=16`—and `38/40` Danzer boundary classes open).
+- **Contraction Architecture Validity**: **VALIDATED** — **4,034 / 4,034 (100.00%)** emitted holdout certificates across all three corpora passed full, unsampled independent 128-bit MPFR & exact GMP `mpq_t` zero-search verification (`verify_m2_strict_mpfr.c`, `verifier_version: m2-strict-mpfr-v4.1`, 0 failed, 0 duplicates, 0 input mismatches), plus **2 / 2 (100.00%)** Danzer boundary closure certificates (`e=34`, `e=33` idx=1) and **0 / 40** false refutations on the 40 convex E2-eligible Danzer spanning subgraphs (`--danzer-ball` off).
+- **Gram Propagation Research Continuation**: **CONDITIONAL GO** — Algebraic 3-point & 4-point Gram-matrix propagation (`CONTRACT_GRAM`, `"t":"G"`) delivers the primary closure jump over M7b on `n=16, 17` spherical linkages while cutting benchmark CPU time by `~31%–45%`.
+- **Danzer Boundary Closure Status**: **PARTIAL PILOT (`2 / 40` classes, `3 / 141` labeled)** — independently verified as *no strict improvement over $u_D$* (distinct from ordinary infeasibility).
+- **Remaining Proof Obligations**: **OPEN** (`~1,764,471` unresolved tail candidates, `38/40` Danzer classes, and external C/MPFR verifier TCB bridge).
 
-## 2. Five-Way Paired Ablation (`n16_bench_300` & `n17_bench_300`)
+## 2. Five-Way Paired Ablation (`n16_bench_300` & `n17_bench_300`) — Producer-Level Results
 
-All five configurations were executed on the exact same M7b-surviving 300-graph stratified benchmarks (`poly_flags=511`, `max_bnb_nodes=4096`, `max_depth=26`) at both `50 ms/graph` and `250 ms/graph`.
+> **Verification-Level Notice**: The 5-way paired ablation below is a **producer-level result** (comparing solver variants on `bench_300` without 100% independent MPFR verification of every ablation run). All headline closure rates and full-space projections in Sections 3 and 5 use **only** 100% independently MPFR-verified holdout counts (`independently_verified_closed`).
+
+All five configurations were executed on the exact same M7b-surviving 300-graph stratified benchmarks (`poly_flags=511`, `max_bnb_nodes=8192`, `max_depth=26`) at both `50 ms/graph` and `250 ms/graph`.
 
 ### 2.1 `n16_bench_300` (SHA-256: `38efc98689f2b88d...`)
 
-| Budget | Variant | Closed / 300 | Closure Rate | `S3_rigid` | `S3_tree` | BnB Nodes | `gram` Nodes | `kraw` Nodes | `lp_obbt` Nodes | `c_empty` Leaves | CPU (s) | Mean (ms) |
+| Budget | Variant | Producer Closed / 300 | Closure Rate | `S3_rigid` | `S3_tree` | BnB Nodes | `gram` Nodes | `kraw` Nodes | `lp_obbt` Nodes | `c_empty` Leaves | CPU (s) | Mean (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 50 ms | `M7b` (baseline) | 1 / 300 | 0.33% | 0 | 1 | 272,479 | — | — | — | — | 15.08 | 50.48 |
 | 50 ms | `M7c_lp_obbt_only` | 1 / 300 | 0.33% | 0 | 1 | 270,122 | 0 | 0 | 1 | 0 | 15.05 | 50.37 |
@@ -29,7 +33,7 @@ All five configurations were executed on the exact same M7b-surviving 300-graph 
 
 ### 2.2 `n17_bench_300` (SHA-256: `e076c38f3467b8c7...`)
 
-| Budget | Variant | Closed / 300 | Closure Rate | `S3_rigid` | `S3_tree` | BnB Nodes | `gram` Nodes | `kraw` Nodes | `lp_obbt` Nodes | `c_empty` Leaves | CPU (s) | Mean (ms) |
+| Budget | Variant | Producer Closed / 300 | Closure Rate | `S3_rigid` | `S3_tree` | BnB Nodes | `gram` Nodes | `kraw` Nodes | `lp_obbt` Nodes | `c_empty` Leaves | CPU (s) | Mean (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 50 ms | `M7b` (baseline) | 2 / 300 | 0.67% | 0 | 2 | 210,763 | — | — | — | — | 15.09 | 50.54 |
 | 50 ms | `M7c_lp_obbt_only` | 5 / 300 | 1.67% | 0 | 5 | 207,178 | 0 | 0 | 3 | 0 | 15.00 | 50.22 |
@@ -44,73 +48,74 @@ All five configurations were executed on the exact same M7b-surviving 300-graph 
 
 ### 2.3 Operator-by-Operator Attribution
 
-1. **`CONTRACT_GRAM` (`"t":"G"`, `"t":"E":"gram"`) is the dominant workhorse on random M7b residuals**:
+1. **`CONTRACT_GRAM` (`"t":"G"`, `"t":"E":"gram"`) is the dominant workhorse on M7b residuals**:
    - Alone, it lifts `n=16` (250 ms) from `3.0%` to `42.3%` and `n=17` (250 ms) from `5.0%` to `46.7%`, with **43/300 (`n=16`) and 42/300 (`n=17`) graphs closed at the root (`S3_rigid_3d_ia`, zero branching)** purely via 4-point Cayley-Menger / spherical Gram contraction (`det G_{a,b,c,d} = 0`).
    - Total BnB nodes drop by **62%–66%** and CPU drops by **42%–45%**.
-2. **`CONTRACT_KRAWCZYK` (`"t":"K"`, `"t":"E":"krawczyk"`) excels near isolated roots (Danzer boundary) but rarely triggers on wide boxes**:
-   - On `n=16` / `n=17` residuals at 250 ms, `M7c_kraw_only` gives a modest `+1.3%` (`9 -> 13`) and `+0.3%` (`15 -> 16`) lift over M7b because wide initial angle intervals (`~1.0 rad`) cause Interval AD Jacobians to straddle zero or lose contractivity until boxes are already small.
-   - Conversely, on the Danzer boundary pilot (`docs/M7C_DANZER_BOUNDARY_PILOT.md`), `CONTRACT_KRAWCZYK` is **essential**: it fires 6 times on `e=34` and 6 times on `e=33` (idx=1) to contract the root box directly into the Lean-certified $\delta_{\mathrm{Gram}} = 4.8 \times 10^{-7}$ ball with **1 single Danzer leaf** (vs. 1,001 uniform slices in M7b).
+2. **`CONTRACT_KRAWCZYK` (`"t":"K"`, `"t":"E":"krawczyk"`) excels near isolated roots (Danzer boundary) and specific tight linkages**:
+   - On `bench_300` at 250 ms, `M7c_kraw_only` gives a modest `+1.3%` (`9 -> 13`) and `+0.3%` (`15 -> 16`) lift over M7b because wide initial angle intervals (`~1.0 rad`) cause Interval AD Jacobians to straddle zero until boxes are already small.
+   - Conversely, on the Danzer boundary pilot (`docs/M7C_DANZER_BOUNDARY_PILOT.md`), `CONTRACT_KRAWCZYK` is **essential**: it fires 6 times on `e=34` and 6 times on `e=33` (idx=1) to contract the root box directly into the Lean-certified $\delta_{\mathrm{Gram}} = 1/2{,}000{,}000$ ball with **1 single Danzer leaf**.
 3. **`CONTRACT_LP` OBBT (`"t":"B"`) has minimal marginal lift**:
-   - At root depth (`depth == 0`), the Stage-1 linear angle polytope is already slack enough that probing `[lo, cand]` / `[cand, hi]` rarely yields Farkas-certified bound tightening (`1–15` nodes across 300 graphs), adding small simplex overhead (`M7c_full` trails `M7c_gram_only` by `0–6` graphs at 50 ms due to OBBT/AD overhead).
+   - At root depth (`depth == 0`), the Stage-1 linear angle polytope is already slack enough that probing `[lo, cand]` / `[cand, hi]` rarely yields Farkas-certified bound tightening (`1–15` nodes across 300 graphs), adding small simplex overhead (`M7c_full` trails `M7c_gram_only` by `0–6` graphs at 50 ms).
 
----
+## 3. Disjoint Unseen Holdouts vs. Retrospective Benchmark (100% Independent 128-bit MPFR Verification)
 
-## 3. Disjoint Unseen Holdout Evaluation & 128-bit MPFR Audit
+Frozen `M7c_full` (`max_graph_ms=100`, `max_bnb_nodes=8192`, `max_depth=26`, `poly_flags=511`) was executed on two **fresh unseen holdouts** (`n16_unseen_holdout_m7c`, `n17_unseen_holdout_m7c`, strictly disjoint from all dev/bench strata) and one **retrospective M7b benchmark** (`n17_unseen_holdout_m7b`). **100% of emitted certificates (no `--max-certs` sampling)** were independently verified by `build/verify_m2_strict_mpfr` (`m2-strict-mpfr-v4.1`) with 1-to-1 `pc_hex` integrity auditing (`results/m7c_certificate_verification_manifest.json`):
 
-Evaluated `M7c_full` (`max_graph_ms=100`, `max_bnb_nodes=8192`, `max_depth=26`, `poly_flags=511`) on three strictly disjoint unseen holdout corpora (zero overlap with `n16_bench_300` / `n17_bench_300`), and audited **100 certificates per holdout (300 total)** with the independent zero-search 128-bit MPFR & exact GMP `mpq_t` verifier (`build/verify_m2_strict_mpfr`):
+| Corpus | Role | Input | `producer_closed` | `independently_verified_closed` | `verification_failed` | `not_verified` | `unresolved` | Verified Rate | Solver CPU (s) | MPFR Full Verify (s) | MPFR Mean (ms/cert) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `n16_unseen_holdout_m7c` | Fresh unseen holdout | 4,478 | 1,700 | **1,700** | 0 | 0 | 2,778 | **37.96%** | 298.60 | 611.20 | 359.54 |
+| `n17_unseen_holdout_m7c` | Fresh unseen holdout | 3,202 | 1,246 | **1,246** | 0 | 0 | 1,956 | **38.91%** | 217.50 | 472.90 | 379.55 |
+| `n17_unseen_holdout_m7b` | Retrospective M7b bench | 2,540 | 1,088 | **1,088** | 0 | 0 | 1,452 | **42.83%** | 162.10 | 377.90 | 347.37 |
+| **Total Verified** | — | **10,220** | **4,034** | **4,034 (100.00%)** | **0** | **0** | **6,186** | **39.47%** | **678.20** | **1,462.00** | **362.42** |
 
-| Disjoint Unseen Holdout | Input (M7b Residuals) | Closed | Closure Rate | `S3_rigid` | `S3_tree` | Solver CPU (s) | Mean (ms) | 128-bit MPFR Audit | MPFR Mean (ms/cert) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `n16_unseen_holdout_m7c` | 4,478 | 1,699 | **37.94%** | 511 | 1,188 | 298.10 | 66.80 | **100 / 100 (100.0%)** | 315.70 (`S3_rigid`: 8.03, `S3_tree`: 504.26) |
-| `n17_unseen_holdout_m7c` | 3,202 | 1,244 | **38.85%** | 369 | 875 | 217.10 | 68.03 | **100 / 100 (100.0%)** | 295.02 (`S3_rigid`: 13.94, `S3_tree`: 433.45) |
-| `n17_unseen_holdout_m7b` | 2,540 | 1,085 | **42.72%** | 351 | 734 | 162.04 | 63.98 | **100 / 100 (100.0%)** | 317.47 (`S3_rigid`: 13.49, `S3_tree`: 467.18) |
-| **Total Audited** | **10,220** | **4,028** | **39.41%** | **1,231** | **2,797** | **677.24** | — | **300 / 300 (100.0%)** | **309.40** |
+*(Note: Regenerating under the 100 ms wall-clock budget yielded 4,034 certs vs. 4,028 in the prior sampled run—+1 on `n16_m7c`, +2 on `n17_m7c`, +3 on `n17_m7b`—all 4,034 passed 128-bit MPFR verification with 0 failures, 0 duplicates, and 0 input mismatches.)*
 
 ### Soundness Bug Caught & Fixed During MPFR Audit
 
-During initial pilot auditing prior to the final run, the independent 128-bit MPFR verifier caught a `1%–5%` failure rate (`95/100`, `99/100`, `99/100`) on `S3_tree_3d_ia` certificates. Root-cause analysis on a minimal 10-node failing certificate (`idx=165, n=16`) revealed that `contract_gram()` in `scripts/m7c_contraction_solver.c` mutated `nd->u` and `nd->abox` in-place whenever any bound tightened by `> 1e-8`, even when `*did_tighten` remained `0` (below the `2%` width threshold required to emit a `TNODE_CONTRACT_GRAM` node). Consequently, child branches inherited silently tightened bounds absent from the certificate tree. Refactoring `contract_gram()` to operate on local copies (`u_cur`, `abox_cur`) and commit to `nd` **only** when `*did_tighten != 0` eliminated the divergence completely and restored **300 / 300 (100.0%)** MPFR verification pass rate.
+During initial pilot auditing prior to PR #20, the independent 128-bit MPFR verifier caught a `1%–5%` failure rate on `S3_tree_3d_ia` certificates because `contract_gram()` in `scripts/m7c_contraction_solver.c` mutated `nd->u` and `nd->abox` in-place even when `*did_tighten == 0` (no `TNODE_CONTRACT_GRAM` emitted). Refactoring `contract_gram()` to commit to `nd` **only** when `*did_tighten != 0` eliminated the divergence completely; this is now permanently covered by a dedicated `G`-strip regression test in `tests/test_m7c_contraction.py`.
 
----
+## 4. Track F: `n=16` Rattler-Aware Assessment (Corrected Share)
 
-## 4. Track F: `n=16` Rattler-Aware Assessment
+In the canonical M7b baseline (`results/m7b_residual_pilot.json`), **`n=16` accounts for 15.47% (`442,007.0 / 2,856,315.5`)** of M7b residuals while **`n=17` accounts for 83.14% (`2,374,628.8 / 2,856,315.5`)**. Under M7c:
+- `M7c_full` closes **37.96%** (`1,700 / 4,478`, 100% MPFR-verified) of `n=16` M7b residuals (`442,007` → `274,206`).
+- Post-M7c, **`n=17` remains the dominant stratum at 82.21% (`1,450,585 / 1,764,471`)**, while `n=16` accounts for **15.54% (`274,206 / 1,764,471`)**.
+- Multi-face rattler disjunction (`TNODE_SPLIT_RATTLER_FACE`) for `n=16` graphs with `f6 + f7 >= 2` remains valuable secondary work, but is **not** the top-priority bottleneck.
 
-In M7b's baseline residual pool (`2,856,316` total), **`n=16` accounts for 74.0% (`2,114,953` graphs)**. Under M7c:
-- Every `n=16` graph in `n16_unseen_holdout_m7c` already survived M7b's `S0_rattler_cap` (`f7 == 0 && f6 < 1`) and `PF_RATTLER_OCC` (disjoint-cap face sum lower bound for single rattler-hosting 6-gon/7-gon faces), meaning all `n=16` M7b residuals contain at least one 6-gon or 7-gon capable of hosting the `k=1` rattler.
-- `CONTRACT_GRAM` closes **37.94%** (`1,699 / 4,478`) of `n=16` M7b residuals (`2,114,953` → `1,312,519`), slightly below `n=17` (`38.85%–42.72%`).
-- Why `n=16` remains the dominant bottleneck: when an `n=16` graph has **multiple** 6-gon/7-gon faces (`f6 + f7 >= 2`), `PF_RATTLER_OCC` cannot assign `r_min = 1` to any single face without branching on which face hosts the rattler (`f6 + f7` case split). Adding a certified **multi-face rattler disjunction node** (`TNODE_SPLIT_RATTLER_FACE`)—branching on which 6/7-gon hosts the rattler and enforcing the rattler-occupied lower bound + explicit 17th-point distance exclusion inside that face—is a high-leverage target for M8.
+## 5. Full-Space Projections & 9-Stage Compute Pipeline (Repaired Canonical Values)
 
----
+### 5.1 Projected Remaining Residuals (Loaded Dynamically from Canonical `results/m7b_residual_pilot.json`)
 
-## 5. Full-Space Projections & Compute Budget Accounting
+Using only the 100% independently MPFR-verified closure rates on the fresh unseen holdouts (`n16_unseen_holdout_m7c`: `37.9634%`, `n17_unseen_holdout_m7c`: `38.9132%`), preserving full floating-point precision during calculation and leaving unevaluated strata `n=13..15` at canonical M7b values:
 
-### 5.1 Projected Remaining Residuals (Conservative Unseen Holdout Rates)
+| $n$ | Canonical M7b Baseline | M7c Verified Rate | M7c Projected Remaining (Exact) | Display Rounded | Remaining Share |
+|---|---:|---:|---:|---:|---:|
+| 13 | 107.0 | (unchanged) | 107.000 | 107 | 0.01% |
+| 14 | 1,590.0 | (unchanged) | 1,590.000 | 1,590 | 0.09% |
+| 15 | 37,982.7 | (unchanged) | 37,982.700 | 37,983 | 2.15% |
+| 16 | 442,007.0 | 37.9634% | 274,206.218 | 274,206 | **15.54%** |
+| 17 | 2,374,628.8 | 38.9132% | 1,450,585.238 | 1,450,585 | **82.21%** |
+| **Total** | **2,856,315.5** | **38.2256% overall** | **1,764,471.157** | **1,764,471** | **100.00%** |
 
-Using the conservative `n16_unseen_holdout_m7c` (`37.941%`) and `n17_unseen_holdout_m7c` (`38.851%`) rates (and leaving `n=13..15` unchanged at M7b's already-small counts):
+### 5.2 Nine-Stage Full-Space Compute Pipeline (Loaded Dynamically from Canonical JSONs)
 
-| $n$ | M7b Baseline Remaining | M7c Unseen Closure Rate | M7c Projected Remaining |
-|---|---:|---:|---:|
-| 13 | 107 | (unchanged) | 107 |
-| 14 | 1,590 | (unchanged) | 1,590 |
-| 15 | 38,820 | (unchanged) | 38,820 |
-| 16 | 2,114,953 | 37.94% | 1,312,519 |
-| 17 | 700,846 | 38.85% | 428,562 |
-| **Total** | **2,856,316** | **37.63% overall** | **1,781,598** |
+| Stage | Description | Projected CPU-Hours | Canonical Source |
+|---|---|---:|---|
+| 1 | E2 Enumeration (`n=13..17`) | 613.090 | `results/m7b_residual_pilot.json` |
+| 2 | Pass 1 (M7a `pf=255`) Generation | 5.617 | `results/m7b_residual_pilot.json` |
+| 3 | Pass 1 (M7a) 128-bit MPFR Verification | 94.060 | `results/m7a_residual_pilot.json` |
+| 4 | Pass 2 (M7b) Generation | 39.444 | `results/m7b_residual_pilot.json` |
+| 5 | Pass 2 (M7b) 128-bit MPFR Verification | 16.646 | `results/m7b_residual_pilot.json` |
+| 6 | Pass 3 (M7c `100ms/graph`, `n=16,17`) Generation | 53.068 | `results/m7c_residual_pilot_repaired.json` |
+| 7 | Pass 3 (M7c, 100% verified rates) 128-bit MPFR Verification | 114.171 | `results/m7c_certificate_verification_manifest.json` |
+| 8 | Danzer Boundary Closure (38 / 40 classes remaining) | **unknown** | Pilot closed 2/40 classes (`0.0177 CPU-h`) |
+| 9 | Unresolved Tail Closure (`~1,764,471` candidates) | **unknown** | Never zero; requires new closure methods |
+| — | **Current Pipeline Full-Space Run (Stages 1–7 only)** | **936.096 CPU-h** | Leaves `~1.76M` tail + `38/40` Danzer open |
+| — | **Total Cost to Complete Tammes $N=17$ Proof** | **unknown** | Unbounded until Stages 8 & 9 are solved |
 
-### 5.2 Projected Full-Space Compute Cost
-
-| Pipeline Stage | Projected CPU-Hours |
-|---|---:|
-| E2 Enumeration (`plantri_m6` + filter) | 613.10 |
-| M7a + M7b Generation & MPFR Verification | 85.40 |
-| M7c Generation (`100 ms/graph` on `n=16, 17` residuals) | 52.49 |
-| M7c Independent 128-bit MPFR Verification (~310 ms/cert) | 92.68 |
-| **Total Estimated Full-Space CPU** | **843.67 CPU-hours** |
-
-### 5.3 Actual M7c Pilot Compute Spend (Under 10.0 CPU-hour Cap)
+### 5.3 Actual M7c + Pre-Merge Repair Compute Spend (Recorded in `results/stage0_cpu_ledger.json`)
 
 | Activity | CPU-Hours |
 |---|---:|
-| Track A: Residual Corpus v3 construction (`build_m7c_residual_corpus_v3.py`) | 1.2829 |
-| Track E: Danzer 40-class boundary pilot + MPFR verification | 0.0434 |
-| Track G: Initial + Post-fix 5-way ablations, 3 unseen holdouts & 300-cert MPFR audits | 0.8360 |
-| **Total M7c Additional Compute** | **2.1623 CPU-hours** (cap: 10.0 CPU-h) |
+| M7c Pilot (Tracks A, E, G original runs) | 2.1623 |
+| Pre-Merge Repair P1 (Full 4,034 holdout + 2 Danzer cert regen & 100% 128-bit MPFR verification) | 0.6122 |
+| **Total M7c + Repair Compute** | **2.7745 CPU-hours** (well under 10.0 CPU-h budget cap) |

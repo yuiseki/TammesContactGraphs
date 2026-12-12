@@ -50,7 +50,8 @@ Fixed stratified benchmarks (from dev strata only, 300 graphs each, stratified b
 
 1. **Nearly all residuals are genuinely infeasible as active contact graphs**:
    - `100.0%` of `n=17` M7b residuals in both `n17_dev_sample` (2,620/2,620) and `n17_holdout_sample` (2,051/2,051) are numerically infeasible (`m7a_outcome` = `uncert` or `unresolved`, 0 `feasible`).
-   - `97.8%` of `n=16` M7b residuals (4,364/4,462) are also active-graph infeasible; only `2.2%` (98/4,462) are active-feasible and require rattler-infeasibility refutation (Track F).
+   - `97.8%` of `n=16` M7b residuals (4,364/4,462) are also active-graph infeasible; only `2.2%` (98/4,462) are active-feasible and require rattler-infeasibility refutation.
+   - **Pre-Merge Repair note (P0)**: In the canonical M7b baseline (`results/m7b_residual_pilot.json`), `n=17` accounts for `2,374,629 / 2,856,316` (`83.14%`) of residuals and `n=16` accounts for `442,007 / 2,856,316` (`15.47%`). After M7c full independent verification (`results/m7c_residual_pilot_repaired.json`), `n=17` still dominates at `1,450,585 / 1,764,471` (`82.21%`) vs `n=16` at `274,206 / 1,764,471` (`15.54%`). Consequently, **n=17 active-infeasible closure**—not n=16 rattlers—is the dominant bottleneck.
 2. **Low hinge dimension, but predominantly inequality-overdetermined rather than equality-square**:
    - `62.3%` of `n=17` and `59.8%` of `n=16` M7b residuals require `<= 2` hinges (`90.6%` / `89.1%` require `<= 3` hinges).
    - However, **only ~10.7%–13.1% have $q \ge d = 1 + m$ equality closure equations alone** (matching the Jacobian full-column-rank rate of 7.2%–12.0%). The remaining **~66%–72%** have $2n - 3 - e \ge 1$ continuous internal degrees of freedom under contact equalities alone, and become infeasible through the **interaction of contact equalities $\langle p_a, p_b \rangle = u$, non-edge separation inequalities $\langle p_i, p_j \rangle \le u$, and spherical face-convexity / angle-sum constraints**.

@@ -34,19 +34,20 @@ Each of the 40 convex E2 isomorphism classes was evaluated with `build/m7c_contr
 
 Total solver CPU time across all 40 classes: **98.05 s**. Total 128-bit MPFR verification time for the 2 closed certificates: **58.26 s** (`0` failures).
 
-### Detailed Metrics for Closed Classes
+### Detailed Metrics & Reproducibility for Closed Boundary Classes (`boundary_no_strict_improvement_over_uD`)
+
+> **Semantic Distinction (P1-4)**: Both closures below are **Danzer boundary closures** (`S3_danzer_ball_tree` with `"t":"D"` leaf) certifying *no strict improvement over $u_D$*, NOT ordinary geometric infeasibility (both graphs are realizable at $u = u_D$). Full SHA-256 hashes and reproduction commands are recorded in `results/m7c_certificate_verification_manifest.json`.
 
 1. **Class `idx=0` — Full 34-edge Danzer graph $G_D$ (`e=34`, `labeled_count=1`)**:
-   - Stage: `S3_danzer_ball_tree`
-   - Solver CPU: **2,387.7 ms** (`2.39 s`)
-   - Proof tree: `21,171` BnB nodes, `2,502` LP leaves, `6` Krawczyk contraction nodes (`"t":"K"`), `3` contraction-empty leaves (`"t":"E"`), **`1` Danzer ball leaf (`"t":"D"`)**
-   - Independent 128-bit MPFR verification: **PASS** (`22,521.2 ms`)
+   - Stage: `S3_danzer_ball_tree` (`boundary_no_strict_improvement_over_uD`)
+   - Solver CPU: **2.34 s** (`21,171` BnB nodes, `2,502` LP leaves, `6` Krawczyk nodes `"t":"K"`, `3` contraction-empty leaves `"t":"E"`, **`1` Danzer ball leaf `"t":"D"`**)
+   - Independent 128-bit MPFR verification (`m2-strict-mpfr-v4.1`): **PASS** (`22,390 ms`, exit code `0`)
    - Archived regression fixture: `tests/fixtures/danzer_34_ball_cert.jsonl` (`1.2 MB`), verified on every CI run (including stage-tamper rejection) in `tests/test_m7c_contraction.py`.
 2. **Class `idx=1` — 33-edge Danzer subgraph (`e=33`, `labeled_count=2`)**:
-   - Stage: `S3_danzer_ball_tree`
-   - Solver CPU: **3,493.9 ms** (`3.49 s`)
-   - Proof tree: `30,606` BnB nodes, `3,630` LP leaves, `6` Krawczyk contraction nodes (`"t":"K"`), `4` contraction-empty leaves (`"t":"E"`), **`1` Danzer ball leaf (`"t":"D"`)**
-   - Independent 128-bit MPFR verification: **PASS** (`35,740.0 ms`)
+   - Stage: `S3_danzer_ball_tree` (`boundary_no_strict_improvement_over_uD`)
+   - Solver CPU: **3.37 s** (`30,606` BnB nodes, `3,630` LP leaves, `6` Krawczyk nodes `"t":"K"`, `4` contraction-empty leaves `"t":"E"`, **`1` Danzer ball leaf `"t":"D"`**)
+   - Independent 128-bit MPFR verification (`m2-strict-mpfr-v4.1`): **PASS** (`35,600 ms`, exit code `0`)
+   - Reproduction command & SHA-256 recorded in `results/m7c_certificate_verification_manifest.json`.
 
 ## 4. Technical Diagnosis of the Remaining 38 Classes
 

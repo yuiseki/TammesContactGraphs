@@ -27,42 +27,33 @@
 | M7a P3 (two-circle) & P4 (3-edge chain) | **Lean 4 Kernel-Verified** | `GlobalOpt/M7SoundnessLemmas.lean`, `AxiomsM7a.lean` | P2a/P2b (5-gon), P5 (4-chain), P6 (6-gon) verified in 128-bit MPFR (`--verify-*-lemmas`), not yet in Lean |
 | M7b Danzer Gram-Ball Bridge, `SplitTree.sound`, `farkas_box_infeasible` | **Lean 4 Kernel-Verified** | `GlobalOpt/M7bBoundaryAndCert.lean`, `AxiomsM7b.lean` | Track D `cap(6-gon) <= 1` perimeter inequality verified in 128-bit MPFR (`--verify-rattler-lemmas`), not yet in Lean |
 | M7c OBBT Farkas, Krawczyk, `ContractSplitTree.sound`, `gram4_det_eq_zero` | **Lean 4 Kernel-Verified** | `GlobalOpt/M7cContractionSoundness.lean`, `AxiomsM7c.lean` | Concrete 128-bit MPFR forward-mode AD & Gram-4 quadratic root arithmetic remain in `verify_m2_strict_mpfr.c` |
-| Certificate Verifier (`scripts/verify_m2_strict_mpfr.c`) | **External Reference TCB (Zero Search)** | 128-bit outward-rounded MPFR + exact GMP `mpq_t` Farkas; **300/300 (100%)** unseen holdouts + **2/2** Danzer certs + adversarial tamper-rejection CI (`tests/test_m7b_closure.py`, `tests/test_m7c_contraction.py`, `.github/workflows/c-mpfr-regression.yml`) | Final machine-checked proof would eventually replace or translate `verify_m2_strict_mpfr.c` checks into Lean or a verified checker |
+| Certificate Verifier (`scripts/verify_m2_strict_mpfr.c`) | **External Reference TCB (Zero Search, NOT Lean-Verified)** | 128-bit outward-rounded MPFR + exact GMP `mpq_t` Farkas (`m2-strict-mpfr-v4.1`); **4,034/4,034 (100%)** full unsampled holdouts + **2/2** Danzer certs + clean-checkout CI round-trip & adversarial tamper-rejection (`tests/test_m7c_contraction.py`) | Abstract Lean theorems do not formally verify the C/MPFR verifier; final machine-checked proof requires bridging or translating checks into Lean |
 | Fast Contraction Solver (`scripts/m7c_contraction_solver.c`) | **Untrusted Hint Generator (Outside TCB)** | Every output certificate is independently re-verified by `verify_m2_strict_mpfr.c` | None for soundness; performance & closure rate drive remaining residual count |
 
----
+## 3. Five Independent Judgments (Replacing Single Mechanical Gate)
 
-## 3. Honest Gate Assessment: Why M7c Is `NO-GO`
+Canonical repaired results (`results/m7c_residual_pilot_repaired.json`, `results/m7c_certificate_verification_manifest.json`):
+- **100% independently MPFR-verified closure on fresh unseen holdouts**:
+  - `n16_unseen_holdout_m7c`: **37.96%** (`1,700 / 4,478`; canonical M7b `442,007` → `274,206`),
+  - `n17_unseen_holdout_m7c`: **38.91%** (`1,246 / 3,202`; canonical M7b `2,374,629` → `1,450,585`),
+  - Overall reduction: **38.23%** (`2,856,315.5` → `1,764,471.2`; **`82.21%` remaining at `n=17`**, **`15.54%` at `n=16`**).
+- **Independent Judgments**:
+  1. **Production Enumeration Readiness**: **NO-GO** (`~1,764,471` unresolved candidates and `38/40` Danzer classes remain open).
+  2. **Contraction Architecture Validity**: **VALIDATED** (`4,034/4,034` holdouts + `2/2` Danzer certs 100% MPFR-verified; `0/40` false refutations).
+  3. **Gram Propagation Research Continuation**: **CONDITIONAL GO** (`CONTRACT_GRAM` drives almost all M7c residual closure gains).
+  4. **Danzer Boundary Closure Status**: **PARTIAL PILOT** (`2/40` classes, `3/141` labeled verified as *no strict improvement over $u_D$*).
+  5. **Remaining Proof Obligations**: **OPEN** (unresolved tail, `38/40` Danzer classes, and C/MPFR verifier TCB bridge).
 
-The M7c mission set explicit quantitative gates:
-- **GO**: $\ge 90\%$ overall residual reduction (`<= 285,632` remaining)
-- **CONDITIONAL GO**: $\ge 50\%$ overall residual reduction (`<= 1,428,158` remaining)
-- **NO-GO**: $< 50\%$ overall residual reduction
+## 4. Technical Bottlenecks & Recommended Post-Repair Research Directions (P5)
 
-On disjoint unseen holdouts (`n16_unseen_holdout_m7c`, `n17_unseen_holdout_m7c`, `n17_unseen_holdout_m7b`), `m2-v4.0` achieves:
-- **37.94%** closure on `n=16` M7b residuals (`2,114,953` → `1,312,519`),
-- **38.85%** closure on `n=17` M7b residuals (`700,846` → `428,562`),
-- **37.63%** overall reduction (`2,856,316` → `1,781,598`),
-- **2 / 40** convex E2-eligible Danzer spanning subgraphs closed into the Lean-certified $\delta_{\mathrm{Gram}}$ ball (`e=34` and `e=33` idx=1, both 100% MPFR-verified).
+1. **`n=17` Global Gram / Rigidity Tail (`82.21%` of Remaining Pool — Primary Priority)**:
+   - `1,450,585` of the `1,764,471` remaining candidates are at `n=17` (`k=0`, no rattlers).
+   - Local 4-point Gram propagation (`CONTRACT_GRAM`) saturates around `~39%–47%` because remaining `n=17` linkages are locally 4-point consistent while globally lacking a PSD rank-$\le 3$ Gram completion.
+   - **Next Minimal Mission**: Make Gram-only the default fast path for general residuals (reserving Krawczyk for targeted low-DOF / boundary cases), and evaluate **higher-order global Gram / Schur-complement propagation** and **exact dual-certified PSD/SDP rank-$\le 3$ infeasibility witnesses** (`Y ≽ 0` verifiable in 128-bit MPFR).
 
-Because `37.63% < 50%` and 38 of 40 Danzer convex spanning subgraphs still hit the 32,768-node budget, M7c is honestly assessed as **NO-GO** for production enumeration.
+2. **`n=16` Multi-Face Rattler Disjunction (`15.54%` of Remaining Pool — Secondary Priority)**:
+   - `274,206` remaining candidates are at `n=16` (`k=1` rattler) with `f6 + f7 >= 2`, where `PF_RATTLER_OCC` is currently inactive.
+   - `TNODE_SPLIT_RATTLER_FACE` remains a clean, worthwhile secondary improvement, but is no longer misclassified as 74% of the pool.
 
----
-
-## 4. Technical Bottlenecks & Recommended M8 Directions
-
-M7c clearly isolated what works and what is still missing:
-
-1. **Gram-Matrix Contraction Proved the Core Thesis, But 4-Point Local Tuples Saturate Around ~45%**:
-   - `CONTRACT_GRAM` alone closed `37%–47%` of the hardest M7b residuals and proved ~14% of them at the root with **zero branching**.
-   - Unresolved residuals are predominantly **globally rigid or 1–2 DOF linkages** where every individual 4-point minor $\det G_{a,b,c,d} = 0$ is locally consistent on wide boxes, even though the full $n \times n$ Gram matrix has **no PSD rank-3 completion** (`G >= 0, rank(G) <= 3`).
-   - **M8 Target A (Dual-Certified SDP / Eigenspace Gram Relaxation)**: Add a sound **semidefinite / Schur-complement / rank-3 witness** contractor (`TNODE_SDP_LEAF` with exact rational/MPFR Cholesky dual certificate $Y \succeq 0$ proving $\langle Y, G \rangle < 0$ for all feasible Gram matrices $G$). A dual PSD certificate is zero-search verifiable in 128-bit MPFR (via rigorous Cholesky / Gershgorin lower bound on $\lambda_{\min}(Y)$) and captures global multi-face inconsistency without branching.
-
-2. **`n=16` Multi-Face Rattler Disjunction (74% of Remaining Pool)**:
-   - `1,312,519` of the `1,781,598` remaining graphs are `n=16` (`k=1` rattler) with `f6 + f7 >= 2`, where `PF_RATTLER_OCC` is currently inactive.
-   - **M8 Target B (`TNODE_SPLIT_RATTLER_FACE`)**: Branch on which 6-gon or 7-gon hosts the rattler (`f6 + f7` branches, typically 2–3), activating both the occupied-face angle-sum lower bound and explicit 17th-point Gram separation constraints inside the chosen face.
-
-3. **Danzer 38 Remaining Convex Spanning Subgraphs (`e = 29..33`)**:
-   - On `e=34` and `e=33` (idx=1), `CONTRACT_KRAWCZYK` collapsed the entire neighborhood of $X_D$ into **1 Danzer leaf**, while `2,502–3,630` LP leaves and `21k–31k` BnB nodes were spent refuting the **far-from-$X_D$** region of $[3/5, u_D]$.
-   - For `e <= 32`, deleting 2–5 edges creates 1–3 additional continuous hinge DOFs, so the far-from-$X_D$ region exceeds 32,768 nodes before Krawczyk can even engage.
-   - **M8 Target C (Exact Symmetry-Reduced Danzer Subgraph Closure)**: Exploit the $D_{2d}$ symmetry of $G_D$, stronger 6-gon/7-gon angle-sum / SDP cuts in the far-from-$X_D$ region, and multi-root Krawczyk / interval-Newton with higher node budgets specifically for the finite 38-graph Danzer boundary set (which is a fixed $O(1)$ set, not $O(10^6)$).
+3. **Danzer 38 Remaining Convex Spanning Subgraphs (`e = 29..33`, Finite $O(1)$ Set)**:
+   - Deleting 2–5 edges from $G_D$ creates 1–5 continuous deformation DOFs; closing the remaining 38 classes requires symmetry reduction ($D_{2d}$), stronger far-from-$X_D$ cuts, and strict-improvement / underdetermined-manifold contraction near $P_D$.

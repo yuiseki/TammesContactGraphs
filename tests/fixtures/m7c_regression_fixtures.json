@@ -1,0 +1,85 @@
+{
+  "schema_version": "m7c-regression-fixtures-v1",
+  "description": "Small deterministic formal regression corpus from actual M7c-refuted n=16,17 holdout residuals, feasible positive control, and Danzer boundary closure.",
+  "default_solver_args": [
+    "--poly-flags", "511",
+    "--max-bnb-nodes", "8192",
+    "--max-depth", "26",
+    "--max-graph-ms", "5000"
+  ],
+  "fixtures": [
+    {
+      "id": "gram_root_n16",
+      "category": "gram_root_no_branching",
+      "n": 16,
+      "provenance": "n16_unseen_holdout_m7c_m7b_residuals.pc (cert_index=2 in full P1 verification)",
+      "pc_hex": "100203040500010506000107080001090a0b00010c0d0200020d0e070003060e00030f090004080a000409100004100c00050b0d00050c0600060f0700080e10000a0f0b00",
+      "expected_producer_closed": 1,
+      "expected_mpfr_passed": 1,
+      "expected_exact_tree": {"t": "E", "k": "gram"},
+      "required_node_types": ["E"],
+      "forbidden_node_types": ["U", "A", "R"]
+    },
+    {
+      "id": "gram_root_n17",
+      "category": "gram_root_no_branching",
+      "n": 17,
+      "provenance": "n17_unseen_holdout_m7c_m7b_residuals.pc (cert_index=0 in full P1 verification)",
+      "pc_hex": "110203040500010607000107080001090a050001040b00020c0d0700020608030003070e00040e0f00040f0b00050a100006100d00060c110f0e00080d0900090d110a000b110c000d100f00",
+      "expected_producer_closed": 1,
+      "expected_mpfr_passed": 1,
+      "expected_exact_tree": {"t": "E", "k": "gram"},
+      "required_node_types": ["E"],
+      "forbidden_node_types": ["U", "A", "R"]
+    },
+    {
+      "id": "gram_node_n17",
+      "category": "gram_contraction_node_required",
+      "n": 17,
+      "provenance": "n17_unseen_holdout_m7c_m7b_residuals.pc (cert_index=19 in full P1 verification; stripping G causes MPFR rejection)",
+      "pc_hex": "110203040500010506070001080400010309050001040a0200020b0c070002060c0d00030e090004080f0005100b00060a100006110d0700070c0f0e00080d0f00090e0d11000a110b000c100f00",
+      "expected_producer_closed": 1,
+      "expected_mpfr_passed": 1,
+      "required_node_types": ["G", "E"],
+      "stripping_G_must_fail_mpfr": true
+    },
+    {
+      "id": "lp_obbt_n17",
+      "category": "lp_obbt_contraction_node",
+      "n": 17,
+      "provenance": "n17_unseen_holdout_m7c_m7b_residuals.pc (cert_index=526 in full P1 verification)",
+      "pc_hex": "1102030405060001070300010208040001030905000104090a060001050a070002060b0c00030c0d00040e0500050f0600070f10110c00070b11080008110e00090d10000a100b000b0f0e000b0d0c00",
+      "expected_producer_closed": 1,
+      "expected_mpfr_passed": 1,
+      "required_node_types": ["B"]
+    },
+    {
+      "id": "krawczyk_required_n16",
+      "category": "krawczyk_contraction_required",
+      "n": 16,
+      "provenance": "n16_unseen_holdout_m7c_m7b_residuals.pc (cert_index=581 in full P1 verification; fails under --no-krawczyk --no-mv-ineq at 8192 nodes)",
+      "pc_hex": "10020304050600010607030001020708000108090001090a060001050a0b0200020c0300030d0400040e0500050f0b0600060a0f0c00070b0f100008100e00090d0f000a0e100c0b000c0f0d00",
+      "expected_producer_closed": 1,
+      "expected_mpfr_passed": 1,
+      "required_node_types": ["K", "G", "E"],
+      "expected_closed_without_krawczyk": 0
+    },
+    {
+      "id": "danzer_34_feasible_positive_control",
+      "category": "feasible_positive_control",
+      "n": 17,
+      "provenance": "34-edge Danzer contact graph G_D (realizable at u = u_D)",
+      "pc_hex": "1104020305000806010001060900080107000701090003020a0e0b000d0f0c0405000c0a02040005030b0d00100e06080009060e11000f100807000709110f00110b060a10000d11100c07000f0e0a0c000d0b0e0f00",
+      "expected_producer_closed": 0,
+      "notes": "Must NOT be refuted without --danzer-ball."
+    }
+  ],
+  "danzer_boundary_fixture": {
+    "id": "danzer_34_boundary_cert",
+    "category": "danzer_boundary_no_strict_improvement",
+    "cert_path": "tests/fixtures/danzer_34_ball_cert.jsonl",
+    "expected_mpfr_passed": 1,
+    "expected_stage": "S3_danzer_ball_tree",
+    "required_node_types": ["D", "K", "F", "E"]
+  }
+}

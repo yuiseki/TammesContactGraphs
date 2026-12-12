@@ -2716,6 +2716,31 @@
       "superseded_by": null,
       "source": "scripts/run_measured.py",
       "notes": "Verify separated CI workflows, 12 Stage 0 accounting tests, ledger validation, and Lean hygiene"
+    },
+    {
+      "run_id": "macos-20261212T072812Z-m7c-pre-merge-repair-full-mpfr-verify",
+      "record_kind": "run",
+      "budget_category": "local_stage0",
+      "platform": "macos",
+      "measurement_method": "python_rusage_children",
+      "measurement_status": "measured",
+      "timestamp_utc": "2026-12-12T07:28:12Z",
+      "mission": "M7c-pre-merge-repair",
+      "step": "p1-full-mpfr-verification-4034-holdout-and-2-danzer",
+      "command": [
+        "python3",
+        "scripts/verify_m7c_full_certificates.py"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 996.8,
+      "cpu_seconds": 2203.844,
+      "user_seconds": null,
+      "sys_seconds": null,
+      "max_rss_bytes": null,
+      "git_ref": "ed0c04d",
+      "superseded_by": null,
+      "source": "results/m7c_certificate_verification_manifest.json",
+      "notes": "P1 full 100% independent 128-bit MPFR + exact GMP mpq_t verification of all 4,034 holdout certificates (n16_m7c 1,700 + n17_m7c 1,246 + n17_m7b 1,088) and 2 Danzer boundary closure certificates (idx=0 e=34, idx=1 e=33). 0.61218 CPU-h (well within 10 CPU-h additional repair budget)."
     }
   ]
 }
