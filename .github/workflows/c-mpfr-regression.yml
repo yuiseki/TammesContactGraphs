@@ -1,0 +1,44 @@
+name: C/MPFR Regression & Soundness Verification
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  c-mpfr-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install MPFR and GMP development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpfr-dev libgmp-dev
+
+      - name: Build C and MPFR verification binaries
+        run: |
+          mkdir -p build
+          cc -O3 -Wall -Wextra scripts/independent_class_filter_m6_fast.c -o build/independent_class_filter_m6_fast
+          cc -O3 -ffp-contract=off -fno-fast-math -Wall -Wextra scripts/m2_geometric_refuter_v2.c -o build/m2_geometric_refuter_v2 -lm
+          cc -O3 -ffp-contract=off -fno-fast-math -Wall -Wextra scripts/m7b_residual_solver.c -o build/m7b_residual_solver -lm
+          cc -O2 -ffp-contract=off -fno-fast-math -Wall -Wextra scripts/verify_m2_strict_mpfr.c -o build/verify_m2_strict_mpfr -lmpfr -lgmp -lm
+
+      - name: Run 128-bit MPFR mathematical lemma self-checks
+        run: |
+          ./build/verify_m2_strict_mpfr --verify-5gon-lemmas
+          ./build/verify_m2_strict_mpfr --verify-p5-chain-lemma
+          ./build/verify_m2_strict_mpfr --verify-6gon-lemmas
+          ./build/verify_m2_strict_mpfr --verify-rattler-lemmas
+          ./build/verify_m2_strict_mpfr --verify-danzer-gram
+
+      - name: Deterministically regenerate Danzer spanning subgraph classification
+        run: |
+          python3 scripts/classify_danzer_subgraphs.py
+
+      - name: Run Python M7b soundness and closure regression tests
+        run: |
+          python3 -m unittest tests/test_m7b_closure.py -v
+          python3 scripts/stage0_ledger.py validate --ledger results/stage0_cpu_ledger.json
